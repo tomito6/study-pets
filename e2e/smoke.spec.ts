@@ -421,7 +421,7 @@ test.describe('Study Pets — smoke', () => {
 
     await page.getByRole('button', { name: 'Configurações' }).click();
     await expect(page.locator('#settings-panel')).toBeVisible();
-    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click(); // abre no Geral; o ritmo fica em "Estrutura do dia"
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
     await expect(page.locator('#config-preview #day-timeline')).toBeVisible();
     await page.locator('#cfg-pomo').fill('50');
     await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
@@ -507,7 +507,15 @@ test.describe('Study Pets — smoke', () => {
     // A semana, na aba renomeada.
     await page.locator('#fab-config').click();
     await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
-    await expect(page.locator('.settings-tab.active')).toContainText('Estrutura da rotina');
+    await expect(page.locator('.settings-tab.active')).toContainText('Rotina');
+    const saveSettings = page.locator('#settings-panel .save-btn');
+    await expect(saveSettings).toBeDisabled();
+    await page.getByRole('button', { name: 'Aumentar foco', exact: true }).click();
+    await expect(page.locator('.cycle-total')).toContainText('2h35');
+    await expect(saveSettings).toBeEnabled();
+    await page.getByRole('button', { name: 'Descartar', exact: true }).click();
+    await expect(page.locator('.cycle-total')).toContainText('2h15');
+    await expect(saveSettings).toBeDisabled();
     const semana = page.locator('#week-preview');
     await expect(semana.locator('.wk-row[data-day]')).toHaveCount(7);
     await expect(semana.locator('.wk-row[data-day="0"] .wk-total')).toContainText('6h25');
@@ -609,7 +617,7 @@ test.describe('Study Pets — smoke', () => {
     await expect(page.locator('#tour-balloon')).toBeHidden();
     // Liga "Pular finais de semana".
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-skip-weekends') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-skip-weekends')).toBeChecked();
     await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
@@ -651,7 +659,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-siteblock') }).click(); // o input do switch é invisível
     await expect(page.locator('#siteblock-fields')).toBeVisible();
     await page.locator('#cfg-siteblock-sites').fill('chess.com\nhttps://www.youtube.com/watch?v=x\nchess');
@@ -740,7 +748,7 @@ test.describe('Study Pets — smoke', () => {
     await checksDeEstudo(page).first().click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Conta e dados' }).click();
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('#export-data-btn').click(),
@@ -790,7 +798,7 @@ test.describe('Study Pets — smoke', () => {
 
     const abrirRevisao = async () => {
       await page.getByRole('button', { name: 'Configurações' }).click();
-      await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+      await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
       await page.locator('#ics-file').setInputFiles(arquivo);
       await expect(page.locator('#ics-review-panel')).toBeVisible();
     };
@@ -832,7 +840,7 @@ test.describe('Study Pets — smoke', () => {
     await expect.poll(marcados).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
     await page.locator('#settings-panel').getByRole('button', { name: 'Apagar todo o histórico' }).click();
     await expect(page.locator('#cancel-confirm-panel')).toBeVisible();
     // O modal agora promete a marcha a ré em vez de dizer que não dá pra desfazer.
@@ -846,7 +854,7 @@ test.describe('Study Pets — smoke', () => {
 
     // E dá pra voltar atrás.
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
     await expect(page.locator('#safety-net')).toBeVisible();
     await page.locator('#safety-net-restore').click();
     await expect(page.locator('#safety-net')).toBeHidden(); // restaurar consome a rede
@@ -863,7 +871,7 @@ test.describe('Study Pets — smoke', () => {
     await expect.poll(doc).not.toBeNull();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
     await page.locator('#settings-panel').getByRole('button', { name: 'Apagar conta' }).click();
     await expect(page.locator('#delete-account-panel')).toBeVisible();
     // Conta do Google (o modo teste é uma): sem campo de senha.
@@ -1256,7 +1264,7 @@ test.describe('Study Pets — smoke', () => {
     await expect(page.locator('#app')).toBeVisible();
     await expect(page.locator('#onboarding-panel')).toBeHidden();
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-hardcore') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-hardcore')).toBeChecked();
     // O bloqueio de sites é outra seção desde 2026-09-08 — ligar o hardcore não liga a lista.
@@ -2004,7 +2012,7 @@ test.describe('Study Pets — smoke', () => {
 
     // Configurações → Geral → "Ver o tour de novo": fecha e o 1/3 volta.
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Conta e dados' }).click();
     await page.locator('#tour-restart').click();
     await expect(page.locator('#settings-panel')).toBeHidden();
     await expect(balao).toContainText('Seu dia já está montado');
@@ -2273,7 +2281,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     const preview = page.locator('#avatar-preview');
     await expect(preview).toBeVisible();
 
@@ -2428,7 +2436,7 @@ test.describe('Study Pets — smoke', () => {
     // …e as Configurações abrem com ela selecionada.
     await page.locator('#tab-plano').click();
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     await expect(page.locator('#avatar-picker [data-swatch="ebano"]')).toHaveClass(/selected/);
     await expect(page.locator('#avatar-picker [data-body="curvo"]')).toHaveClass(/selected/);
   });
@@ -2812,7 +2820,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
     // Ontem tem plano (é o dia 01 da semana; o app abre na segunda).
     await page.locator('#fab-config').click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Estrutura da rotina' }).click();
+    await page.locator('#settings-panel').locator('.settings-tab[data-tab="day"]').click();
     await page.locator('#cfg-day-mode-live').click();
     await page.locator('#settings-panel').getByRole('button', { name: '← Voltar' }).click();
 
@@ -2923,7 +2931,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#add-event-btn').click();
     await page.locator('#ev-import').click();
     await expect(page.locator('#event-panel')).toBeHidden();
-    await expect(page.locator('.settings-tab.active')).toContainText('Geral');
+    await expect(page.locator('.settings-tab.active')).toContainText('Rotina');
     await expect(page.locator('#ics-import-btn')).toBeInViewport();
     expect(erros).toEqual([]);
   });
@@ -3010,7 +3018,7 @@ test.describe('Study Pets — smoke', () => {
     // Até o passo 5, que vive na OUTRA aba — ela troca sozinha.
     for (let i = 0; i < 3; i++) await page.locator('#settings-tour-next').click();
     await expect(page.locator('#settings-tour-count')).toHaveText('5/6');
-    await expect(page.locator('#settings-panel .settings-tab[data-tab="general"]')).toHaveClass(/active/);
+    await expect(page.locator('#settings-panel .settings-tab[data-tab="day"]')).toHaveClass(/active/);
     await expect(page.locator('#st-sec-goal')).toHaveClass(/st-section-lit/);
 
     // O último "Entendi" acaba a corrida E devolve a pessoa pro Plano dela.
@@ -3037,7 +3045,7 @@ test.describe('Study Pets — smoke', () => {
 
     // "Ver o tour de novo" zera o `tutorialSeen` inteiro — inclusive o das Configurações.
     await page.locator('#fab-config').click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Conta e dados' }).click();
     await page.locator('#tour-restart').click();
     await page.locator('#tour-skip').click(); // o balão do Plano volta junto
 
@@ -3063,7 +3071,7 @@ test.describe('Study Pets — smoke', () => {
     await abrirApp(page, '09:12');
     await page.locator('#tour-skip').click();
     await page.locator('#fab-config').click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Foco', exact: true }).click();
     await page.locator('.st-switch', { has: page.locator('#cfg-hardcore') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-hardcore')).toBeChecked();
     await page.locator('#settings-panel .save-btn', { hasText: 'Salvar' }).click(); // salvar fecha a página
@@ -3164,6 +3172,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     const secao = page.locator('#st-sec-sound');
     await secao.scrollIntoViewIfNeeded();
     await expect(secao).toBeVisible();
@@ -3208,6 +3217,7 @@ test.describe('Study Pets — smoke', () => {
     await expect(page.locator('#timer-bar')).toContainText('Em andamento');
     await expect(page.locator('#vol-slider')).toHaveValue('0.3');
     await page.getByRole('button', { name: 'Configurações' }).click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     await expect(page.locator('#sound-volume')).toHaveValue('0.3');
     expect(erros).toEqual([]);
   });
@@ -3520,8 +3530,9 @@ test.describe('Study Pets — smoke', () => {
     const aula = page.locator('.block-row', { hasText: 'Aula' });
     await expect(aula).toBeVisible();
 
-    // Liga em Configurações → Geral. É do dispositivo: aplica na hora, sem Salvar.
+    // Liga em Configurações → Foco. É do dispositivo: aplica na hora, sem Salvar.
     await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-focus-check') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-focus-check')).toBeChecked();
     await page.locator('#settings-panel .st-back').click();

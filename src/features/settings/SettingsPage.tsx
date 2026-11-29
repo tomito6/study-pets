@@ -32,10 +32,16 @@ import { AvatarPicker } from './AvatarPicker';
 import { SettingsTour } from './SettingsTour';
 import { SoundSection } from './SoundSection';
 import { ThemePicker } from './ThemePicker';
+import { avatarSprites } from '../../infrastructure/avatar/sprite';
+import { CyclePreview, RhythmSettings, rhythmError, SettingsIcon } from './RhythmSettings';
+import './settings-page.css';
 
 const t = strings.settings;
 const th = strings.hardcore.settings;
-type SettingsTab = 'day' | 'general';
+const tabs = [
+  ['day', 'calendar'], ['focus', 'shield'], ['ambient', 'sun'], ['account', 'box'],
+] as const;
+type SettingsTab = (typeof tabs)[number][0];
 type SettingsModal = 'none' | 'fit' | 'cancel' | 'delete';
 
 /**
@@ -47,7 +53,7 @@ type SettingsModal = 'none' | 'fit' | 'cancel' | 'delete';
  */
 export type SettingsFocus = 'calendar';
 const FOCO: Record<SettingsFocus, { tab: SettingsTab; section: string }> = {
-  calendar: { tab: 'general', section: 'st-sec-calendar' },
+  calendar: { tab: 'day', section: 'st-sec-calendar' },
 };
 
 function Switch({ id, checked, onChange }: { id: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -67,7 +73,7 @@ export function SettingsPage() {
   // não era clicável (o overlay cobre), mas convidava ao clique.
   const onboarding = useAppState((_s, d) => d.onboardingOpen);
   const [open, setOpen] = useState(false);
-  const [stab, setStab] = useState<SettingsTab>('general');
+  const [stab, setStab] = useState<SettingsTab>('day');
   const [draft, setDraft] = useState<ConfigDraft>(() => draftFromConfig(state.config));
   const [modal, setModal] = useState<SettingsModal>('none');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -77,7 +83,8 @@ export function SettingsPage() {
   const [tourSuspenso, setTourSuspenso] = useState(false);
   const openSettings = () => {
     setDraft(draftFromConfig(state.config));
-    setStab('general'); // abre no Geral — a primeira aba; "Estrutura da rotina" é a segunda
+    setStab('day');
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setOpen(true);
     setTourSuspenso(false);
   };
@@ -200,16 +207,22 @@ export function SettingsPage() {
     const f = e.target.files?.[0] ?? null;
     e.target.value = ''; // permite escolher o MESMO arquivo de novo depois de um erro
     const r = await importBackupFile(f);
+    if (r.ok) setDraft(draftFromConfig(state.config));
     showToast(r.ok ? t.data.restoreDone : t.data.restoreErrors[r.reason]);
   };
 
   const desfazer = () => {
     const r = restoreSafetyNet();
+    if (r.ok) setDraft(draftFromConfig(state.config));
     showToast(r.ok ? t.data.restoreDone : t.data.restoreErrors[r.reason]);
   };
 
   const cfgPreview = normalizeConfig(draft, state.config.periodStart);
   const periodStart = state.config.periodStart || '';
+  const savedDraft = draftFromConfig(state.config);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(savedDraft);
+  const invalidRhythm = rhythmError(draft);
+  const avatar = useAppState(s => s.avatar);
 
   return (
     <>
@@ -223,152 +236,97 @@ export function SettingsPage() {
       </button>
 
       <div className={'settings-page' + (open ? ' open' : '')} id="settings-panel">
-        <div className="st-topbar">
-          {/* Na corrida de setup o "← Voltar" some: com ele a trava não trava. São seis
-              cliques e acaba — e a página fica utilizável por baixo o tempo todo. */}
-          {!obrigatorio && <button type="button" className="st-back" onClick={close}>{t.back}</button>}
-          <div className="st-title">{t.title}</div>
-        </div>
-        <div className="st-tabs-wrap">
-          <div className="st-tabs">
-            {(['general', 'day'] as const).map((k) => (
-              <button
-                type="button"
-                key={k}
-                className={'settings-tab' + (stab === k ? ' active' : '')}
-                data-tab={k}
-                onClick={() => switchTab(k)}
-              >
-                {t.tabs[k]}
-              </button>
-            ))}
-          </div>
-        </div>
         <div className="st-scroll" ref={scrollRef}>
-          <div className="st-body">
-            {/* ---------------- Estrutura da rotina (id interno `day`, por compatibilidade — chamava-se "Estrutura do dia" até 2026-09-17) ---------------- */}
-            <div className={'settings-tab-content' + (stab === 'day' ? ' active' : '')} data-tab-content="day">
-              {/* O modo vem primeiro: ele decide se as janelas abaixo valem pra um dia novo.
-                  Escreve DIRETO, fora do rascunho — `normalizeConfig` monta a config campo a
-                  campo e engoliria um campo novo no primeiro Salvar. É o arranjo do avatar. */}
-              <div className={secao('st-sec-daymode')} id="st-sec-daymode">
-                <div className="st-section-head"><div className="st-section-title">{tm.title}</div></div>
-                <div className="st-section-desc">{tm.desc}</div>
-                <div className="st-card">
-                  <div className="mode2" id="cfg-day-mode">
-                    <button
-                      type="button"
-                      className={'m' + (padrao === 'rotina' ? ' on' : '')}
-                      id="cfg-day-mode-rotina"
-                      onClick={() => escolherPadrao('rotina')}
-                    >
-                      {padrao === 'rotina' && <span className="tick">✓</span>}
-                      <span className="mt">{tm.rotina}</span>
-                      <span className="md">{tm.rotinaSub}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={'m' + (padrao === 'live' ? ' on' : '')}
-                      id="cfg-day-mode-live"
-                      onClick={() => escolherPadrao('live')}
-                    >
-                      {padrao === 'live' && <span className="tick">✓</span>}
-                      <span className="mt">{tm.live}</span>
-                      <span className="md">{tm.liveSub}</span>
-                    </button>
-                  </div>
-                  <p className="st-foot" id="cfg-day-mode-foot">{tm.foot}</p>
-                </div>
-              </div>
-
-              <div className={secao('st-sec-windows')} id="st-sec-windows">
-                <div className="st-section-head">
-                  <div className="st-section-title">{t.windows.title}</div>
-                  <button type="button" className="add-block-btn" onClick={() => patch({ studyWindows: appendWindow(draft.studyWindows) })}>
-                    {t.windows.add}
-                  </button>
-                </div>
-                <div className="st-section-desc">{t.windows.desc}</div>
-                <div className="st-card">
-                  <StudyWindowsEditor windows={draft.studyWindows} onChange={(studyWindows) => patch({ studyWindows })} />
-                </div>
-              </div>
-
-              <div className={secao('st-sec-rhythm')} id="st-sec-rhythm">
-                <div className="st-section-head"><div className="st-section-title">{t.rhythm.title}</div></div>
-                <div className="st-section-desc">{t.rhythm.desc}</div>
-                <div className="st-card">
-                  <div className="st-grid-3">
-                    <div>
-                      <div className="st-field-label">{t.rhythm.study}</div>
-                      <input type="number" id="cfg-pomo" min="10" max="90" step="5" value={draft.pomo} onChange={(e) => patch({ pomo: e.target.value })} />
-                    </div>
-                    <div>
-                      <div className="st-field-label">{t.rhythm.short}</div>
-                      <input type="number" id="cfg-short" min="1" max="30" step="1" value={draft.shortBreak} onChange={(e) => patch({ shortBreak: e.target.value })} />
-                    </div>
-                    <div>
-                      <div className="st-field-label">{t.rhythm.long}</div>
-                      <input type="number" id="cfg-long" min="5" max="60" step="5" value={draft.longBreak} onChange={(e) => patch({ longBreak: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="st-divider" />
-                  <button type="button" className="fit-study-btn" onClick={() => setModal('fit')}>{t.rhythm.fit}</button>
-                  <div className="st-hint">{t.rhythm.fitHint}</div>
-                </div>
-              </div>
-
-              {/* Por último, como resultado do que está acima. */}
-              <div className={secao('st-sec-preview')} id="st-sec-preview">
-                <div className="st-section-head"><div className="st-section-title">{t.summary.title}</div></div>
-                <div className="st-section-desc">{t.summary.desc}</div>
-                <ConfigPreview cfg={cfgPreview} />
-              </div>
-
-              {/* E a semana inteira, com o que se repete: a Direção A dos esboços de 2026-09-16. */}
-              <WeekPreview cfg={cfgPreview} sectionClass={secao('st-sec-week')} />
+          <header className="mast"><div className="width mastin">
+            <span className="wordmark"><img src="idle/pets/dog/0.png" alt="" />Study Pets</span>
+            <div className="user">
+              {!obrigatorio && <button type="button" className="st-back" onClick={close}>{t.back}</button>}
+              {open && <img src={avatarSprites(avatar)[0]} alt="" />}
             </div>
-
-            {/* ---------------- Geral ---------------- */}
-            <div className={'settings-tab-content' + (stab === 'general' ? ' active' : '')} data-tab-content="general">
-              <div className={secao('st-sec-period')} id="st-sec-period">
-                <div className="st-section-head"><div className="st-section-title">{t.period.title}</div></div>
-                <div className="st-section-desc">{t.period.desc}</div>
-                <div className="st-card">
-                  <div className="st-grid-2">
-                    <div>
-                      <div className="st-field-label">{t.period.start}</div>
-                      <input type="date" id="cfg-period-start" value={periodStart} disabled title={t.period.startFixed} readOnly />
+          </div></header>
+          <div className="width st-body">
+            <h1>{t.title}</h1>
+            <nav className="st-tabs" aria-label="Seções das configurações">
+              {tabs.map(([key, icon]) => (
+                <button type="button" key={key} data-tab={key}
+                  className={'settings-tab' + (stab === key ? ' active' : '')}
+                  aria-current={stab === key ? 'page' : undefined} onClick={() => switchTab(key)}>
+                  <SettingsIcon name={icon} />{t.tabs[key]}
+                </button>
+              ))}
+            </nav>
+            <div className={'settings-tab-content' + (stab === 'day' ? ' active' : '')} data-tab-content="day">
+              <div className="layout routine">
+                <div className="stack">
+                  <RhythmSettings className={secao('st-sec-rhythm')} draft={draft} patch={patch} onFit={() => setModal('fit')} />
+                  <section className="paper">
+                    <header className="sectionhead"><span className="iconbox"><SettingsIcon name="calendar" /></span>
+                      <div><h2>Horários de estudo</h2><p>Quando o Study Pets pode programar seus blocos.</p></div>
+                    </header>
+                    <div className={'row ' + secao('st-sec-daymode')} id="st-sec-daymode">
+                      <div><b>Modo padrão</b><small>Aplicado na hora aos novos dias.</small></div>
+                      <div className="seg" id="cfg-day-mode">
+                        {(['rotina', 'live'] as const).map(mode => (
+                          <button key={mode} type="button" id={'cfg-day-mode-' + mode}
+                            aria-pressed={padrao === mode} title={mode === 'rotina' ? tm.rotinaSub : tm.liveSub}
+                            onClick={() => escolherPadrao(mode)}>{mode === 'rotina' ? 'Rotina' : 'Ao vivo'}</button>
+                        ))}
+                      </div>
                     </div>
-                    <div>
-                      <div className="st-field-label">{t.period.end}</div>
-                      <input type="date" id="cfg-period-end" value={draft.periodEnd} onChange={(e) => patch({ periodEnd: e.target.value })} />
+                    <div className={'row block ' + secao('st-sec-windows')} id="st-sec-windows">
+                      <div className="between"><b>Janelas de estudo</b>
+                        <button type="button" className="linkbtn" onClick={() => patch({ studyWindows: appendWindow(draft.studyWindows) })}>
+                          {t.windows.add}
+                        </button>
+                      </div>
+                      <StudyWindowsEditor windows={draft.studyWindows} onChange={studyWindows => patch({ studyWindows })} />
+                    </div>
+                    <div className="row"><div>
+                      <label htmlFor="cfg-skip-weekends"><b>Pausar nos fins de semana</b></label>
+                      <small>{t.period.skipWeekendsSub}</small>
+                    </div><Switch id="cfg-skip-weekends" checked={draft.skipWeekends} onChange={skipWeekends => patch({ skipWeekends })} /></div>
+                  </section>
+                  <div className={secao('st-sec-period')} id="st-sec-period">
+                    <div className="st-section-head"><div className="st-section-title">{t.period.title}</div></div>
+                    <div className="st-section-desc">{t.period.desc}</div>
+                    <div className="st-card">
+                      <div className="st-grid-2">
+                        <div>
+                          <div className="st-field-label">{t.period.start}</div>
+                          <input type="date" id="cfg-period-start" value={periodStart} disabled title={t.period.startFixed} readOnly />
+                        </div>
+                        <div>
+                          <div className="st-field-label">{t.period.end}</div>
+                          <input type="date" id="cfg-period-end" value={draft.periodEnd} onChange={(e) => patch({ periodEnd: e.target.value })} />
+                        </div>
+                      </div>
+                      <div className="st-hint">{t.period.hint}</div>
+                      <button type="button" className="ghost-btn" onClick={() => patch({ periodEnd: '' })}>{t.period.clearEnd}</button>
                     </div>
                   </div>
-                  <div className="st-hint">{t.period.hint}</div>
-                  <button type="button" className="ghost-btn" onClick={() => patch({ periodEnd: '' })}>{t.period.clearEnd}</button>
-                  <div className="st-divider" />
-                  <div className="st-toggle-row">
-                    <div>
-                      <div className="st-toggle-txt">{t.period.skipWeekends}</div>
-                      <div className="st-toggle-sub">{t.period.skipWeekendsSub}</div>
-                    </div>
-                    <Switch id="cfg-skip-weekends" checked={draft.skipWeekends} onChange={(skipWeekends) => patch({ skipWeekends })} />
+
+                  <CalendarImportSection highlight={focus === 'calendar'} />
+
+                  <div className={secao('st-sec-preview')} id="st-sec-preview">
+                    <div className="st-section-head"><div className="st-section-title">{t.summary.title}</div></div>
+                    <div className="st-section-desc">{t.summary.desc}</div>
+                    <ConfigPreview cfg={cfgPreview} />
                   </div>
+                  <WeekPreview cfg={cfgPreview} sectionClass={secao('st-sec-week')} />
                 </div>
+                <aside className="stack">
+                  <CyclePreview draft={draft} />
+                  <section className={'paper goal ' + secao('st-sec-goal')} id="st-sec-goal">
+                    <header className="sectionhead"><span className="iconbox peach"><SettingsIcon name="target" /></span><h2>{t.goal.title}</h2></header>
+                    <label htmlFor="cfg-daily-study-min">Tempo de estudo por dia</label>
+                    <div className="numberline"><input type="number" id="cfg-daily-study-min" min="15" max="240" step="1"
+                      value={draft.dailyStudyMin} onChange={e => patch({ dailyStudyMin: e.target.value })} /><span>min</span></div>
+                    <small>{t.goal.desc}</small>
+                  </section>
+                </aside>
               </div>
-
-              <CalendarImportSection highlight={focus === 'calendar'} />
-
-              <div className={secao('st-sec-goal')} id="st-sec-goal">
-                <div className="st-section-head"><div className="st-section-title">{t.goal.title}</div></div>
-                <div className="st-section-desc">{t.goal.desc}</div>
-                <div className="st-card">
-                  <div className="st-field-label">{t.goal.label}</div>
-                  <input type="number" id="cfg-daily-study-min" min="15" max="240" step="15" value={draft.dailyStudyMin} onChange={(e) => patch({ dailyStudyMin: e.target.value })} />
-                </div>
-              </div>
-
+            </div>
+            <div className={'settings-tab-content st-single' + (stab === 'focus' ? ' active' : '')} data-tab-content="focus">
               <SiteBlockSection draft={draft} patch={patch} />
 
               <div className="st-section">
@@ -388,12 +346,14 @@ export function SettingsPage() {
 
               <FocusCheckSection />
 
-              <AvatarPicker active={open && stab === 'general'} />
-
-              <ThemePicker />
-
-              <SoundSection />
-
+            </div>
+            <div className={'settings-tab-content' + (stab === 'ambient' ? ' active' : '')} data-tab-content="ambient">
+              <div className="layout">
+                <div className="stack"><ThemePicker /><SoundSection /></div>
+                <AvatarPicker active={open && stab === 'ambient'} />
+              </div>
+            </div>
+            <div className={'settings-tab-content st-single' + (stab === 'account' ? ' active' : '')} data-tab-content="account">
               <div className="st-section">
                 <div className="st-section-head"><div className="st-section-title">{t.tour.title}</div></div>
                 <div className="st-section-desc">{t.tour.desc}</div>
@@ -529,8 +489,10 @@ export function SettingsPage() {
         {tourAtivo && <SettingsTour passo={passoTour} obrigatorio={obrigatorio} onNext={avancarTour} onSkip={pularTour} />}
         <div className="st-actions">
           <div className="st-actions-inner">
-            <button className="reset-btn" onClick={() => setDraft(defaultDraft())}>{t.reset}</button>
-            <button className="save-btn" onClick={save}>{t.save}</button>
+            <span className="st-save-state" role="status">{invalidRhythm || (dirty ? 'Alterações por salvar' : 'Tudo salvo')}</span>
+            <button type="button" className="reset-btn" onClick={() => setDraft(defaultDraft())}>{t.reset}</button>
+            {dirty && <button type="button" className="reset-btn" onClick={() => setDraft(savedDraft)}>Descartar</button>}
+            <button type="button" className="save-btn" disabled={!dirty || !!invalidRhythm} onClick={save}>Salvar alterações</button>
           </div>
         </div>
       </div>
