@@ -760,6 +760,7 @@ export const strings = {
         longBreak: (a: string, b: string) => `Minutos de pausa longa das ${a} às ${b}`,
       },
       rhythmReset: 'Voltar pro ritmo padrão',
+      rhythmFit: (a: string, b: string) => `Encaixar o pomodoro das ${a} às ${b}`,
       rhythmLocked: 'Já aconteceu — fica como foi.',
     },
     timeline: {
@@ -896,6 +897,7 @@ export const strings = {
     },
     fit: {
       title: '🎯 Encaixar estudo',
+      titleSession: (a: string, b: string) => `🎯 Encaixar estudo · ${a}–${b}`,
       intro: '💡 Diz como você gosta de estudar e eu sugiro 3 combinações que melhor encaixam nas janelas livres do dia visível (respeita as janelas e os eventos do dia, refeições incluídas).',
       pomo: 'Pomodoro ideal (min)',
       short: 'Pausa curta ideal (min)',

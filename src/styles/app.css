@@ -1186,6 +1186,9 @@
   .sw-rhythm.locked .swr{cursor:default;}
   .swr-reset{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:4px 7px;border-radius:4px;line-height:1;}
   .swr-reset:hover{color:var(--text);background:var(--bg3);}
+  .swr-fit{background:transparent;border:none;cursor:pointer;font-size:13px;padding:4px 6px;border-radius:4px;line-height:1;opacity:.75;}
+  .swr-fit:hover:not(:disabled){opacity:1;background:var(--bg3);}
+  .swr-fit:disabled{opacity:.3;cursor:default;}
 
   /* linha com switch (almoço, pular fds) */
   .st-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:16px;}

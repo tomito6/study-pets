@@ -78,6 +78,8 @@ export function SettingsPage() {
   const [stab, setStab] = useState<SettingsTab>('day');
   const [draft, setDraft] = useState<ConfigDraft>(() => draftFromConfig(state.config));
   const [modal, setModal] = useState<SettingsModal>('none');
+  /** O 🎯 de uma sessão abre o Encaixar pra ela; o botão do card, pro ritmo padrão (`null`). */
+  const [fitSession, setFitSession] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const patch = (p: Partial<ConfigDraft>) => setDraft((d) => ({ ...d, ...p }));
@@ -224,6 +226,12 @@ export function SettingsPage() {
   const savedDraft = draftFromConfig(state.config);
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedDraft);
   const invalidRhythm = rhythmError(draft);
+  const janelaDoEncaixe = fitSession !== null && draft.studyWindows.length >= 2 ? draft.studyWindows[fitSession] : undefined;
+  const sessaoDoEncaixe = janelaDoEncaixe && {
+    start: janelaDoEncaixe.start,
+    end: janelaDoEncaixe.end,
+    rhythm: janelaDoEncaixe.rhythm ?? { pomo: Number(draft.pomo), shortBreak: Number(draft.shortBreak), longBreak: Number(draft.longBreak) },
+  };
   const avatar = useAppState(s => s.avatar);
 
   return (
@@ -260,7 +268,7 @@ export function SettingsPage() {
             <div className={'settings-tab-content' + (stab === 'day' ? ' active' : '')} data-tab-content="day">
               <div className="layout routine">
                 <div className="stack">
-                  <RhythmSettings className={secao('st-sec-rhythm')} draft={draft} patch={patch} onFit={() => setModal('fit')} />
+                  <RhythmSettings className={secao('st-sec-rhythm')} draft={draft} patch={patch} onFit={() => { setFitSession(null); setModal('fit'); }} />
                   <section className="paper">
                     <header className="sectionhead"><span className="iconbox"><SettingsIcon name="calendar" /></span>
                       <div><h2>Horários de estudo</h2><p>Quando o Study Pets pode programar seus blocos.</p></div>
@@ -289,6 +297,7 @@ export function SettingsPage() {
                         onChange={studyWindows => patch({ studyWindows })}
                         rhythms={draft.studyWindows.length >= 2 ? draft.studyWindows.map(w => windowRhythmRow(w, draft)) : undefined}
                         onRhythm={(i, v) => patch({ studyWindows: draft.studyWindows.map((w, j) => (j === i ? withWindowRhythm(w, v) : w)) })}
+                        onFit={i => { setFitSession(i); setModal('fit'); }}
                       />
                     </div>
                     <div className="row"><div>
@@ -510,7 +519,13 @@ export function SettingsPage() {
       <FitStudyModal
         open={modal === 'fit'}
         cfgBase={cfgPreview}
-        onApply={(pomo, short, long) => patch({ pomo: String(pomo), shortBreak: String(short), longBreak: String(long) })}
+        session={sessaoDoEncaixe}
+        onApply={(pomo, short, long) => {
+          if (sessaoDoEncaixe && fitSession !== null) {
+            const v = { pomo: String(pomo), shortBreak: String(short), longBreak: String(long) };
+            patch({ studyWindows: draft.studyWindows.map((w, j) => (j === fitSession ? withWindowRhythm(w, v) : w)) });
+          } else patch({ pomo: String(pomo), shortBreak: String(short), longBreak: String(long) });
+        }}
         onClose={() => setModal('none')}
       />
       <CancelSessionModal open={modal === 'cancel'} onClose={() => setModal('none')} onDone={close} />

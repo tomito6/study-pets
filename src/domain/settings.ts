@@ -268,17 +268,34 @@ const range = (from: number, to: number, step: number): number[] => {
  * Varia pomo (passo 5), pausa curta (passo 1) e longa (passo 5) dentro da
  * flexibilidade, simula o dia com os eventos, e ranqueia por estudo total menos
  * uma penalidade pelo desvio do ideal (pomo pesa 1, curta 0.5, longa 0.3). Top 3.
+ *
+ * Com `session` (o índice de uma janela), o que varia é o pomodoro DAQUELA sessão — o
+ * ritmo próprio dela (2026-11-29: com cada sessão no ritmo dela, o encaixe do card só
+ * mexia nas sessões que seguem o padrão, e as outras ficavam sem jeito de encaixar). O
+ * dia inteiro continua sendo simulado, porque a contagem de pomos até a pausa longa
+ * atravessa as sessões; o estudo, a contagem e o fim são medidos só dentro dela.
  */
-export function fitStudySuggestions(cfgBase: PlannerConfig, events: StudyEvent[], ideal: FitIdeal): FitSuggestion[] {
+export function fitStudySuggestions(cfgBase: PlannerConfig, events: StudyEvent[], ideal: FitIdeal, session?: number): FitSuggestion[] {
   const pomos = range(Math.max(15, ideal.pomo - ideal.flex), Math.min(90, ideal.pomo + ideal.flex), 5);
   const shorts = range(Math.max(3, ideal.short - ideal.flex), Math.min(20, ideal.short + ideal.flex), 1);
   const longs = range(Math.max(10, ideal.long - ideal.flex), Math.min(60, ideal.long + ideal.flex), 5);
+  const janela = session === undefined ? undefined : cfgBase.studyWindows?.[session];
+  if (session !== undefined && !janela) return [];
+  const de = janela ? timeToMins(janela.start) : -Infinity;
+  const ate = janela ? timeToMins(janela.end) : Infinity;
+  const comRitmo = (pomo: number, short: number, long: number): PlannerConfig =>
+    janela
+      ? { ...cfgBase, studyWindows: (cfgBase.studyWindows ?? []).map((w, i) => (i === session ? { ...w, rhythm: { pomo, shortBreak: short, longBreak: long } } : w)) }
+      : { ...cfgBase, pomo, shortBreak: short, longBreak: long };
 
   const candidates: FitSuggestion[] = [];
   for (const pomo of pomos) {
     for (const short of shorts) {
       for (const long of longs) {
-        const blocks = generateBlocks({ ...cfgBase, pomo, shortBreak: short, longBreak: long }, events);
+        const blocks = generateBlocks(comRitmo(pomo, short, long), events).filter((b) => {
+          const t = timeToMins(b.time);
+          return t >= de && t < ate;
+        });
         const study = blocks.filter((b) => b.type === 'estudo');
         const studyTotal = study.reduce((s, b) => s + blockMins(b), 0);
         const lastEnd = blocks.length > 0 ? timeToMins(blocks[blocks.length - 1]!.endTime) : 0;

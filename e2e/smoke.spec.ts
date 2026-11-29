@@ -9,6 +9,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 const DIA = '2026-09-02';
 
+/** Minutos desde a meia-noite em "HH:MM". */
+function minsParaHora(m: number): string {
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
 test.describe('Plano aprovado no Sites', () => {
   test.use({ viewport: { width: 1484, height: 900 } });
 
@@ -684,6 +689,96 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('.day-tab', { hasText: 'Sex' }).click();
     await expect(page.locator('.block-row', { hasText: '14:00–14:50' })).toHaveCount(1);
     expect(erros).toEqual([]);
+  });
+
+  test('89. Configurações nas cores do tema, e o 🎯 de cada sessão encaixa o pomodoro dela', async ({ page }) => {
+    const erros = vigiarErros(page);
+    await abrirApp(page, '10:10');
+    await page.locator('#tour-skip').click();
+    await expect(page.locator('#tour-balloon')).toBeHidden();
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+
+    // As cores são as do tema do app (o Café de casa, o padrão), não uma paleta própria.
+    const cores = await page.evaluate(() => {
+      const raiz = getComputedStyle(document.documentElement);
+      const tom = (v: string) => { const d = document.createElement('div'); d.style.color = raiz.getPropertyValue(v); document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+      return {
+        pagina: getComputedStyle(document.querySelector('#settings-panel')!).backgroundColor,
+        papel: getComputedStyle(document.querySelector('#settings-panel .mast')!).backgroundColor,
+        bg: tom('--bg'),
+        bg2: tom('--bg2'),
+      };
+    });
+    expect(cores.pagina).toBe(cores.bg);
+    expect(cores.papel).toBe(cores.bg2);
+
+    // Uma sessão só: o encaixe é o do card, e nenhuma linha tem 🎯.
+    const linhas = page.locator('#cfg-windows .sw-row');
+    await expect(page.locator('#cfg-windows .swr-fit')).toHaveCount(0);
+    await linhas.first().locator('.swc-end').fill('12:00');
+    await page.locator('#st-sec-windows .linkbtn').click();
+    await linhas.nth(1).locator('.swc-start').fill('14:00');
+    await linhas.nth(1).locator('.swc-end').fill('17:50');
+    await expect(page.locator('#cfg-windows .swr-fit')).toHaveCount(2);
+
+    // O 🎯 da tarde: o modal é dela, os ideais partem do ritmo dela (o do card, por enquanto).
+    await linhas.nth(1).locator('.swr-fit').click();
+    const modal = page.locator('#fit-study-panel');
+    await expect(modal).toContainText('14:00–17:50');
+    await expect(page.locator('#fs-pomo')).toHaveValue('25');
+    await page.locator('#fs-pomo').fill('45');
+    await modal.getByRole('button', { name: 'Calcular sugestões' }).click();
+    const melhor = page.locator('#fs-suggestions .fs-card.fs-best');
+    await expect(melhor).toBeVisible();
+    const [pomo, pausa, longa] = await melhor.locator('.fs-stats strong').allTextContents();
+    await melhor.locator('.fs-apply').click();
+    await expect(modal).toBeHidden();
+    // Os números entram na tarde; o card e a manhã ficam como estavam.
+    await expect(linhas.nth(1).locator('.swr-pomo input')).toHaveValue(pomo!);
+    await expect(linhas.nth(1).locator('.swr-shortBreak input')).toHaveValue(pausa!);
+    await expect(linhas.nth(1).locator('.swr-longBreak input')).toHaveValue(longa!);
+    await expect(linhas.nth(1).locator('.sw-rhythm')).not.toHaveClass(/inherit/);
+    await expect(linhas.nth(0).locator('.sw-rhythm')).toHaveClass(/inherit/);
+    await expect(page.locator('#cfg-pomo')).toHaveValue('25');
+
+    // O botão do card continua sendo o do ritmo padrão.
+    await page.locator('#st-sec-rhythm .fit-study-btn').click();
+    await expect(modal).not.toContainText('14:00–17:50');
+    await modal.getByRole('button', { name: 'Cancelar' }).click();
+
+    await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.locator('#settings-panel')).toBeHidden();
+    await expect(page.locator('.block-row', { hasText: `14:00–${minsParaHora(14 * 60 + Number(pomo))}` })).toHaveCount(1);
+    await expect(page.locator('.block-row', { hasText: '09:00–09:25' })).toHaveCount(1);
+    expect(erros).toEqual([]);
+  });
+
+  test('89b. no celular cada sessão das Configurações cabe em duas linhas: o horário com o ✕, o pomodoro com o 🎯 e o ↺', async ({ page }) => {
+    await abrirApp(page, '10:10');
+    await page.locator('#tour-skip').click();
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+    const linhas = page.locator('#cfg-windows .sw-row');
+    await linhas.first().locator('.swc-end').fill('12:00');
+    await page.locator('#st-sec-windows .linkbtn').click();
+    await linhas.nth(1).locator('.swc-start').fill('14:00');
+    await linhas.nth(1).locator('.swc-end').fill('17:50'); // "3h 50min", a duração mais larga
+    await linhas.nth(1).locator('.swr-pomo input').fill('50'); // ganha o ↺
+    const topo = async (l: ReturnType<Page['locator']>) => Math.round((await l.boundingBox())!.y);
+    for (const [w, h] of [[360, 740], [375, 667], [390, 844]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      for (let i = 0; i < 2; i++) {
+        const linha = linhas.nth(i);
+        await linha.scrollIntoViewIfNeeded();
+        const hora = await topo(linha.locator('.swc-start'));
+        expect(Math.abs((await topo(linha.locator('.sw-del'))) - hora), `✕ da sessão ${i + 1} a ${w}px`).toBeLessThan(12);
+        const ritmo = await topo(linha.locator('.swr-pomo input'));
+        expect(Math.abs((await topo(linha.locator('.swr-fit'))) - ritmo), `🎯 da sessão ${i + 1} a ${w}px`).toBeLessThan(12);
+      }
+      expect(Math.abs((await topo(linhas.nth(1).locator('.swr-reset'))) - (await topo(linhas.nth(1).locator('.swr-pomo input')))), `↺ a ${w}px`).toBeLessThan(12);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
   });
 
   test('30. fim de semana pausado: dá pra abrir janelas só naquele sábado, e "Restaurar rotina" devolve a folga', async ({ page }) => {

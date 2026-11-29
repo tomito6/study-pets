@@ -31,11 +31,13 @@ interface Props {
   rhythms?: WindowRhythmRow[];
   /** `null` = a janela volta a seguir o padrão (o ↺, só nas que têm ritmo próprio). */
   onRhythm?: (i: number, value: RhythmDraft | null) => void;
+  /** O 🎯 de cada sessão: encaixar o pomodoro dela no horário dela. Só as Configurações dão. */
+  onFit?: (i: number) => void;
 }
 
 const RHYTHM_FIELDS = ['pomo', 'shortBreak', 'longBreak'] as const;
 
-export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhythms, onRhythm }: Props) {
+export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhythms, onRhythm, onFit }: Props) {
   const update = (i: number, patch: Partial<StudyWindow>) =>
     onChange(windows.map((w, j) => (j === i ? { ...w, ...patch } : w)));
   const remove = (i: number) => {
@@ -77,6 +79,9 @@ export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhyt
                     <span>{t.rhythmField[f]}</span>
                   </label>
                 ))}
+                {onFit && !rhythms[i]!.locked && (
+                  <button type="button" className="swr-fit" title={t.rhythmFit(w.start, w.end)} aria-label={t.rhythmFit(w.start, w.end)} disabled={bad || mins === null} onClick={() => onFit(i)}>🎯</button>
+                )}
                 {rhythms[i]!.inherited === false && !rhythms[i]!.locked && onRhythm && (
                   <button type="button" className="swr-reset" title={t.rhythmReset} aria-label={t.rhythmReset} onClick={() => onRhythm(i, null)}>↺</button>
                 )}

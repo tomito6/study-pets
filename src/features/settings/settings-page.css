@@ -1,39 +1,18 @@
-/* Configurações usa a paleta e as proporções do protótipo aprovado. */
-:root[data-theme="cafe"] #settings-panel {
-  --bg: #f8f7f2;
-  --paper: #fffefa;
-  --ink: #253c30;
-  --txt: #303c34;
-  --muted: #626e63;
-  --line: #dbdfd1;
-  --sage: #e6eddf;
-  --tint: #f0f3eb;
-  --green: #3f664e;
-  --button: #35573f;
-  --onbtn: #fff;
-  --clay: #e6a384;
-  --honey: #dbbd71;
-  --field: #fbfaf5;
-  --warn: #94412b;
-  color-scheme: light;
-}
-:root[data-theme="loft"] #settings-panel {
-  --bg: #182321;
-  --paper: #212e2c;
-  --ink: #e7efda;
-  --txt: #e0e8d9;
-  --muted: #b7c4ba;
-  --line: #40514c;
-  --sage: #30423b;
-  --tint: #293a33;
-  --green: #b3d2ac;
-  --button: #abd2a7;
-  --onbtn: #16251d;
-  --clay: #cc967e;
-  --honey: #c6af72;
-  --field: #24322e;
-  --warn: #ffc1ac;
-  color-scheme: dark;
+/* Configurações usa as proporções do protótipo aprovado e as CORES DO TEMA do app.
+   O protótipo trazia uma paleta própria (um branco frio, linha esverdeada), e no Café de
+   casa a página saía branca no meio de um app creme — o Tomi notou em 2026-11-29. Aqui só
+   se dá nome curto aos tokens que os dois temas já definem; --bg, --muted e --field não são
+   redefinidos, porque são os do app. */
+#settings-panel {
+  --paper: var(--bg2);
+  --ink: var(--text);
+  --txt: var(--text);
+  --line: var(--border);
+  --sage: var(--accent-bg);
+  --tint: var(--bg3);
+  --green: var(--accent);
+  --honey: var(--gold);
+  --clay: var(--orange);
 }
 #settings-panel .width {
   width: min(1096px,calc(100% - 72px));
@@ -186,7 +165,7 @@
 }
 #settings-panel .duration {
   padding: 13px 14px 11px;
-  background: var(--field);
+  background: var(--field, var(--bg2));
   border: 1px solid var(--line);
   border-radius: 12px;
 }
@@ -332,7 +311,7 @@
   padding: 3px;
   gap: 2px;
   border-radius: 9px;
-  background: var(--field);
+  background: var(--field, var(--bg2));
 }
 #settings-panel .seg button {
   border: 0;
@@ -351,7 +330,7 @@
 #settings-panel .numberline {
   border: 1px solid var(--line);
   color: var(--txt);
-  background: var(--field);
+  background: var(--field, var(--bg2));
   border-radius: 8px;
   padding: 6px 9px;
   min-width: 0;
@@ -632,4 +611,17 @@
   #settings-panel .st-save-state { font-size: 12px; }
   #settings-panel .st-actions-inner { gap: 6px; }
   #settings-panel .st-actions button { padding: 7px; font-size: 13px; }
+}
+/* No celular as sessões cabem em duas linhas cada: o horário (com o ✕) numa, e o pomodoro
+   dela (com o 🎯 e o ↺) na outra. Com os tamanhos do laptop, a 390px o ✕ de "3h 50min" e o 🎯
+   caíam sozinhos numa terceira linha. */
+@media(max-width:520px) {
+  #settings-panel .sw-row { column-gap: 6px; }
+  #settings-panel .sw-row input[type=time] { width: 88px; padding: 7px 6px; }
+  #settings-panel .sw-dur { font-size: 11px; }
+  #settings-panel .sw-del { padding: 5px; }
+  #settings-panel .sw-rhythm { gap: 6px; }
+  #settings-panel .swr { gap: 3px; font-size: 11px; }
+  #settings-panel .sw-rhythm .swr input { width: 40px; }
+  #settings-panel .swr-fit, #settings-panel .swr-reset { padding: 4px; }
 }

@@ -55,9 +55,6 @@ Sessão nova nasce com o ritmo da anterior.
 
 - "Janela" → "sessão" nos textos (36 frases e testes que as afirmam) — junto com a 2A.
 - O editor da semana (2A).
-- O "🎯 Encaixar estudo" continua mexendo só no ritmo padrão.
-- O Tomi disse "temos que reparar a questão de encaixar o dia"; perguntei se é o pomodoro que
-  não cabe redondo numa sessão ou o botão "Encaixar estudo". Ainda sem resposta.
 
 ## Bordas aceitas
 
@@ -65,3 +62,18 @@ Sessão nova nasce com o ritmo da anterior.
   ritmo do dia (não há o que mudar: tudo já aconteceu).
 - "Restaurar rotina" num dia com fato e ritmos próprios pode deixar um override (o "· editado"
   continua), porque o que passou fica como foi.
+
+## Depois do primeiro teste do Tomi (mesmo dia)
+
+Ele gostou e trouxe dois ajustes.
+
+- **"A cor do treco de configurações tá branca e não tá mais café da manhã."** O design novo
+  trazia uma paleta própria (um branco frio, linha esverdeada) em `settings-page.css`. Agora
+  aquelas variáveis são só nomes curtos pros tokens do tema (`--paper` = `--bg2`, `--line` =
+  `--border`, `--green` = `--accent`…), e `--bg`/`--muted`/`--field` não são redefinidos: a
+  página é creme no Café de casa e azul-noite no Loft, como o resto do app. As cores da
+  ilustração (os livros, o vaso) ficaram: são desenho, como um sprite.
+- **"Com cada sessão num horário diferente, a gente perde a função de encaixar direitinho os
+  horários."** O Encaixar do card só variava o ritmo padrão, então uma sessão com ritmo próprio
+  não tinha como fechar redonda. Cada sessão ganhou o 🎯 dela, que abre o mesmo Encaixar só
+  pra ela e preenche os números dela. Isso também respondeu a pergunta do "encaixar o dia".
