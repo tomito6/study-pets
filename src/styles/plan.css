@@ -80,8 +80,14 @@
 #day-windows-panel .dw-rt span { font-size: .875rem; }
 #day-windows-panel .dw-rt input { border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg2); }
 #day-windows-panel .dm-btn, #day-windows-panel .btn-row button { min-height: 40px; font-size: .875rem; }
+/* O pomodoro de cada sessão (com duas ou mais): os três números numa linha baixa embaixo do
+   horário, pra cada sessão a mais custar uma linha e não um bloco inteiro. */
+#day-windows-panel .sw-rhythm { gap: 12px; }
+#day-windows-panel .swr { font-size: .8125rem; }
+#day-windows-panel .swr input { min-height: 34px; width: 56px; font-size: .9375rem; padding: 4px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg2); }
 @media (pointer: coarse) {
   .plan-day-head button, #day-windows-panel input, #day-windows-panel button { min-height: 44px; }
+  #day-windows-panel .swr input { min-height: 40px; }
 }
 
 /* A ESTRUTURA DO DIA CABE NA TELA (2026-11-27, pedido do Tomi: "a gente precisa dar scroll
@@ -140,6 +146,11 @@
   #day-windows-panel .dw-rhythm { padding-top: 8px; }
   #day-windows-panel .dw-rt { gap: 4px; }
   #day-windows-panel .dw-rt span { font-size: .6875rem; }
+  /* O pomodoro de cada sessão numa linha só, até em 360px: quebrada em duas, cada sessão a
+     mais custava uma linha inteira e o corpo do modal passava a rolar com duas sessões. */
+  #day-windows-panel .sw-rhythm { gap: 8px; margin-top: 6px; }
+  #day-windows-panel .swr { gap: 4px; font-size: .75rem; }
+  #day-windows-panel .swr input { width: 46px; }
   #day-windows-panel .dw-preview { margin-top: 10px; padding-top: 8px; }
   #day-windows-panel .dtl-track { height: 20px; }
   /* Os quatro números numa linha só: em 2×2 (o que as Configurações fazem em tela estreita) eram 60px a mais. */

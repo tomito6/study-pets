@@ -752,6 +752,15 @@ export const strings = {
       remove: 'Remover janela',
       endBeforeStart: 'fim antes do início',
       atLeastOne: 'Pelo menos uma janela é necessária.',
+      /** Os três números do pomodoro de uma janela, logo embaixo do horário dela. */
+      rhythmField: { pomo: 'estudo', shortBreak: 'pausa', longBreak: 'longa' },
+      rhythmAria: {
+        pomo: (a: string, b: string) => `Minutos de estudo das ${a} às ${b}`,
+        shortBreak: (a: string, b: string) => `Minutos de pausa das ${a} às ${b}`,
+        longBreak: (a: string, b: string) => `Minutos de pausa longa das ${a} às ${b}`,
+      },
+      rhythmReset: 'Voltar pro ritmo padrão',
+      rhythmLocked: 'Já aconteceu — fica como foi.',
     },
     timeline: {
       study: 'estudo',

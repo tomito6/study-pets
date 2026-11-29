@@ -2,9 +2,9 @@
 // Único lugar que liga o domínio ao store — React e legado consomem daqui.
 
 import { configAt, rhythmOf } from '../domain/configHistory';
-import { rhythmInEffect, withDayRhythm } from '../domain/dayRhythm';
+import { rhythmInEffect, windowRhythmAt, withDayRhythm } from '../domain/dayRhythm';
 import type { DayConfig } from '../domain/dayRhythm';
-import { configForDay, isBonusDay, restDayKind } from '../domain/dayWindows';
+import { configForDay, isBonusDay, restDayKind, windowsForDay } from '../domain/dayWindows';
 import { modeForDay } from '../domain/dayMode';
 import type { DayMode } from '../domain/dayMode';
 import type { RestKind } from '../domain/dayWindows';
@@ -12,7 +12,7 @@ import { expandEventsForDate } from '../domain/events';
 import { blockagesOnly, generateBlocks as generateBlocksPure } from '../domain/planner';
 import { computeStats, calcStreaks } from '../domain/stats';
 import type { Stats } from '../domain/stats';
-import { dk, isWeekendKey } from '../domain/time';
+import { dk, isWeekendKey, timeToMins } from '../domain/time';
 import type { DateKey, LiveRhythm, PauseRecord, PlannerConfig, StudyBlock, StudyEvent, UserConfig } from '../domain/types';
 import { buildWeeks, dateForWeekDay as dateForWeekDayIn, findWeek as findWeekIn, weekDays } from '../domain/weeks';
 import type { WeekDay } from '../domain/weeks';
@@ -153,6 +153,21 @@ export const configAtDay = (dateKey: DateKey): DayConfig => withDayRhythm(routin
  */
 export const rhythmAtDay = (dateKey: DateKey, minute?: number): LiveRhythm =>
   rhythmInEffect(rhythmOf(routineConfigAt(dateKey)), state.dayRhythms?.[dateKey], minute);
+
+/**
+ * O ritmo de um bloco que começa em `minute`, contando a SESSÃO em que ele cai: uma janela com
+ * ritmo próprio (ou uma corrida, com o dela) manda no dela; fora de qualquer janela, o do dia.
+ * É a pergunta da skill Preguiça ("esta pausa foi a longa?") — num dia com uma sessão de 50 e
+ * outra de 25, a pausa longa da manhã e a da tarde não têm o mesmo tamanho.
+ */
+export function rhythmAtMinute(dateKey: DateKey, minute: number): LiveRhythm {
+  const cfg = configAtDay(dateKey);
+  const janela = windowsForDay(cfg, state.windowOverrides[dateKey], isWeekendKey(dateKey)).find(
+    (w) => timeToMins(w.start) <= minute && minute < timeToMins(w.end),
+  );
+  if (!janela) return rhythmAtDay(dateKey, minute);
+  return windowRhythmAt(janela, rhythmOf(routineConfigAt(dateKey)), state.dayRhythms?.[dateKey], minute);
+}
 
 /**
  * O dia já tem algo que o plano não pode mais mexer: check, encerramento, pausa registrada,

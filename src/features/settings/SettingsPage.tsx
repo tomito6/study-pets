@@ -16,6 +16,8 @@ import { clearSetupTour, finishTour, restartTour } from '../../application/tutor
 import { SETTINGS_TOUR } from '../../domain/tutorial';
 import { defaultDraft, draftFromConfig, normalizeConfig } from '../../domain/settings';
 import type { ConfigDraft } from '../../domain/settings';
+import type { RhythmDraft } from '../../domain/dayRhythm';
+import type { LiveRhythm, StudyWindow } from '../../domain/types';
 import type { DayMode } from '../../domain/dayMode';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
@@ -279,7 +281,15 @@ export function SettingsPage() {
                           {t.windows.add}
                         </button>
                       </div>
-                      <StudyWindowsEditor windows={draft.studyWindows} onChange={studyWindows => patch({ studyWindows })} />
+                      {/* Com duas sessões ou mais, cada uma mostra o pomodoro dela embaixo do horário:
+                          apagado enquanto segue o card do Ritmo Pomodoro, cheio (com o ↺) quando tem um
+                          próprio. Com uma só, o card já é o ritmo dela. */}
+                      <StudyWindowsEditor
+                        windows={draft.studyWindows}
+                        onChange={studyWindows => patch({ studyWindows })}
+                        rhythms={draft.studyWindows.length >= 2 ? draft.studyWindows.map(w => windowRhythmRow(w, draft)) : undefined}
+                        onRhythm={(i, v) => patch({ studyWindows: draft.studyWindows.map((w, j) => (j === i ? withWindowRhythm(w, v) : w)) })}
+                      />
                     </div>
                     <div className="row"><div>
                       <label htmlFor="cfg-skip-weekends"><b>Pausar nos fins de semana</b></label>
@@ -507,4 +517,25 @@ export function SettingsPage() {
       <DeleteAccountModal open={modal === 'delete'} onClose={() => setModal('none')} onDone={close} />
     </>
   );
+}
+
+// ---------------------------------------------------------------- o pomodoro de cada sessão
+
+const asText = (n: number): string => (Number.isFinite(n) ? String(n) : '');
+const asNumber = (s: string): number => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
+
+/** A linha de ritmo de uma sessão: o dela, ou o do card (apagado) enquanto ela segue o padrão. */
+function windowRhythmRow(w: StudyWindow, draft: ConfigDraft): { value: RhythmDraft; inherited: boolean } {
+  if (!w.rhythm) return { value: { pomo: draft.pomo, shortBreak: draft.shortBreak, longBreak: draft.longBreak }, inherited: true };
+  return { value: { pomo: asText(w.rhythm.pomo), shortBreak: asText(w.rhythm.shortBreak), longBreak: asText(w.rhythm.longBreak) }, inherited: false };
+}
+
+/** Mexer num número dá à sessão um ritmo só dela; o ↺ (`null`) a devolve pro card. */
+function withWindowRhythm(w: StudyWindow, v: RhythmDraft | null): StudyWindow {
+  if (!v) {
+    const { rhythm: _padrao, ...janela } = w;
+    return janela;
+  }
+  const rhythm: LiveRhythm = { pomo: asNumber(v.pomo), shortBreak: asNumber(v.shortBreak), longBreak: asNumber(v.longBreak) };
+  return { ...w, rhythm };
 }

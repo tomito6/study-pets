@@ -16,6 +16,7 @@ import {
   restKindKey,
   routineRhythmOf,
   saveDayStructure,
+  sessionRhythms,
   setDayOff,
   windowsInMode,
 } from '../../application/dayWindows';
@@ -26,7 +27,7 @@ import type { DayMode } from '../../domain/dayMode';
 import { parseRhythmDraft, rhythmDraftOf, sameRhythm } from '../../domain/dayRhythm';
 import type { RhythmDraft } from '../../domain/dayRhythm';
 import { dk } from '../../domain/time';
-import type { DateKey, StudyWindow } from '../../domain/types';
+import type { DateKey, LiveRhythm, StudyWindow } from '../../domain/types';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 import { DayPreview } from '../settings/DayPreview';
@@ -56,7 +57,24 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
   // editor mostra dependem do MINUTO (a rotina volta de agora em diante): sem esta marca, abrir
   // às 10:23 e salvar às 10:25 parecia uma edição, e a corrida era regravada sem o carimbo dela.
   const [janelasMexidas, setJanelasMexidas] = useState(false);
+  // O pomodoro de CADA sessão (2026-11-29, a 1A de prototypes/semana-e-ritmos.html), alinhado
+  // com `windows`: com duas sessões ou mais, os três números vão pra baixo do horário de cada
+  // uma, e o bloco "Ritmo do pomodoro" sai (ele seria o ritmo de qual delas?). Com uma sessão
+  // só, ele volta — e `rhythm` e `ritmos` passam um pro outro na troca, pra ninguém perder o
+  // que digitou.
+  const [ritmos, setRitmos] = useState<RhythmDraft[]>([]);
   const mexerJanelas = (w: StudyWindow[]) => {
+    if (w.length > windows.length) {
+      // Sessão nova nasce com o ritmo da anterior.
+      const ultimo = windows.length === 1 ? rhythm : ritmos[windows.length - 1] ?? rhythm;
+      const base = windows.length === 1 ? [rhythm] : ritmos.slice(0, windows.length);
+      setRitmos([...base, ...w.slice(windows.length).map(() => ({ ...ultimo }))]);
+    } else if (w.length < windows.length) {
+      const fora = windows.findIndex((x, i) => w[i] !== x);
+      const resto = ritmos.filter((_, i) => i !== (fora < 0 ? windows.length - 1 : fora));
+      setRitmos(resto);
+      if (w.length === 1 && resto[0]) setRhythm(resto[0]);
+    }
     setWindows(w);
     setJanelasMexidas(true);
   };
@@ -65,10 +83,15 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
     if (!dateKey) return;
     // As janelas do editor são sempre as do dia PELA ROTINA: num dia ao vivo ele fica
     // escondido, e escolher "Pela rotina" mostra as janelas que a troca deixaria.
-    setWindows(windowsInMode(dateKey, 'rotina').map((w) => ({ ...w })));
+    const janelas = windowsInMode(dateKey, 'rotina').map((w) => ({ ...w }));
+    const porSessao = sessionRhythms(dateKey, janelas);
+    setWindows(janelas);
     setModoRascunho(dayModeOf(dateKey));
     setJanelasMexidas(false);
-    setRhythm(rhythmDraftOf(dayRhythmNow(dateKey)));
+    setRitmos(porSessao.map((r) => rhythmDraftOf(r.rhythm)));
+    // Uma sessão só com ritmo próprio: o bloco mostra o dela, não o do dia.
+    const sozinha = janelas.length === 1 && janelas[0]!.rhythm ? porSessao[0]!.rhythm : null;
+    setRhythm(rhythmDraftOf(sozinha ?? dayRhythmNow(dateKey)));
     setConfirmOff(false);
   }, [dateKey]);
 
@@ -82,13 +105,31 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
   const ritmoDaRotina = key ? routineRhythmOf(key) : null;
   const ritmoRascunho = parseRhythmDraft(rhythm); // null = campo vazio ou fora da faixa
 
+  const aoVivo = modoRascunho === 'live';
+  // Duas sessões ou mais, pela rotina: cada uma com os três números dela.
+  const porSessao = !aoVivo && windows.length >= 2;
+  useMinuteTick();
+  const agora = new Date();
+  const sessoes = key && porSessao ? sessionRhythms(key, windows, agora) : [];
+  const linhas = sessoes.map((r, i) => ({ value: r.locked ? rhythmDraftOf(r.rhythm) : ritmos[i] ?? rhythmDraftOf(r.rhythm), locked: r.locked }));
+  // O ritmo pedido de cada sessão (`null` = trancada, ou campo vazio no meio da edição).
+  const ritmosRascunho: (LiveRhythm | null)[] = linhas.map((l) => (l.locked ? null : parseRhythmDraft(l.value)));
+  const ritmoSessao = (i: number, v: RhythmDraft | null) => {
+    if (!v) return;
+    setRitmos((rs) => windows.map((_, j) => (j === i ? v : rs[j] ?? linhas[j]!.value)));
+  };
+
   /** Modo, janelas e ritmo numa escrita só (`saveDayStructure` grava apenas o que mudou). */
   const save = () => {
     const quando = new Date();
-    const janelas = janelasMexidas ? windows : windowsInMode(key, 'rotina', quando);
-    const r: DayStructureResult = ritmoRascunho
-      ? saveDayStructure(key, { windows: janelas, rhythm: ritmoRascunho, mode: modoRascunho }, quando)
-      : { ok: false, reason: 'invalid-rhythm' };
+    const daRotina = windowsInMode(key, 'rotina', quando);
+    const janelas = janelasMexidas || (porSessao && daRotina.length !== windows.length) ? windows : daRotina;
+    const invalido = porSessao ? linhas.some((l, i) => !l.locked && !ritmosRascunho[i]) : !ritmoRascunho;
+    const r: DayStructureResult = invalido
+      ? { ok: false, reason: 'invalid-rhythm' }
+      : porSessao
+        ? saveDayStructure(key, { windows: janelas, rhythm: null, rhythms: ritmosRascunho, mode: modoRascunho }, quando)
+        : saveDayStructure(key, { windows: janelas, rhythm: ritmoRascunho, mode: modoRascunho }, quando);
     if (!r.ok) {
       refuse(r.reason);
       return;
@@ -111,16 +152,16 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
     onClose();
   };
   const modo = key ? dayModeOf(key) : 'rotina'; // o modo SALVO; o escolhido é `modoRascunho`
-  const aoVivo = modoRascunho === 'live';
   // "Como fica o dia": o plano deste dia com as janelas que o editor tem AGORA — a
   // prévia reage antes de salvar (mudar o início pra 10:00 já mostra os pomos que cabem).
   // O "agora" só existe se o dia é hoje, e o tique do minuto o move pela régua.
-  useMinuteTick();
-  const agora = new Date();
   const hoje = key !== '' && key === dk(agora);
   // A prévia reage também ao ritmo do rascunho: 50 · 10 nos campos já mostra os pomos que
-  // cabem — o dia inteiro se ele não começou, do próximo bloco em diante se já começou.
-  const previewBlocks = key ? previewDayPlan(key, windows, ritmoRascunho, agora, modoRascunho) : [];
+  // cabem — o dia inteiro se ele não começou, do próximo bloco em diante se já começou. Com
+  // uma sessão por ritmo, cada uma pelo dela.
+  const previewBlocks = key
+    ? previewDayPlan(key, windows, porSessao ? null : ritmoRascunho, agora, modoRascunho, porSessao ? ritmosRascunho : null)
+    : [];
   // Num dia que já tem corrida, a primeira delas diz desde quando o dia é ao vivo — é a
   // linha que uma barra de dois botões nunca poderia carregar.
   const desde = key ? (state.windowOverrides[key]?.studyWindows.find((w) => w.live && !w.live.whole)?.start ?? null) : null;
@@ -168,7 +209,7 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
                 <label>{t.windowsLabel}</label>
                 <button type="button" className="add-block-btn" id="day-windows-add" onClick={() => mexerJanelas(appendWindow(windows))}>{t.add}</button>
               </div>
-              <StudyWindowsEditor windows={windows} onChange={mexerJanelas} />
+              <StudyWindowsEditor windows={windows} onChange={mexerJanelas} rhythms={porSessao ? linhas : undefined} onRhythm={ritmoSessao} />
             </div>
           ) : (
             <div className="field-group">
@@ -187,6 +228,7 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
               com um traço embaixo, que se liam como números parados.
               Em hoje com algo já vivido a troca vale do próximo bloco em diante (ver
               application/dayWindows.ts) — a prévia mostra isso antes do Salvar. */}
+          {!porSessao && (
           <div className="dw-rhythm" id="day-windows-rhythm">
             <div className="dw-head">
               <label>{t.rhythm.label}</label>
@@ -211,6 +253,7 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
               </div>
             </div>
           </div>
+          )}
         </div>
         <DayPreview blocks={previewBlocks} nowMins={hoje ? agora.getHours() * 60 + agora.getMinutes() : null} live={aoVivo} />
       </div>

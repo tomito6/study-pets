@@ -17,6 +17,7 @@
 //
 // Puro. Quem sabe se hoje "já tem fato" é a aplicação — aqui isso chega como booleano.
 
+import { normalizeWindowRhythm } from './dayRhythm';
 import { deriveStartEnd } from './settings';
 import { dateFromKey, dk } from './time';
 import type { DateKey, LiveRhythm, StudyWindow, UserConfig } from './types';
@@ -38,7 +39,12 @@ export const rhythmOf = (cfg: Pick<UserConfig, 'pomo' | 'shortBreak' | 'longBrea
   longBreak: cfg.longBreak,
 });
 
-const copyWindow = (w: StudyWindow): StudyWindow => (w.live ? { start: w.start, end: w.end, live: { ...w.live } } : { start: w.start, end: w.end });
+const copyWindow = (w: StudyWindow): StudyWindow => {
+  const out: StudyWindow = { start: w.start, end: w.end };
+  if (w.live) out.live = { ...w.live };
+  if (w.rhythm) out.rhythm = { ...w.rhythm };
+  return out;
+};
 
 export const generatorPart = (cfg: GeneratorConfig): GeneratorConfig => ({
   studyWindows: cfg.studyWindows.map(copyWindow),
@@ -51,7 +57,8 @@ const sameRhythm = (a: LiveRhythm | undefined, b: LiveRhythm | undefined): boole
   (!a && !b) || (!!a && !!b && a.pomo === b.pomo && a.shortBreak === b.shortBreak && a.longBreak === b.longBreak);
 
 const sameWindows = (a: StudyWindow[], b: StudyWindow[]): boolean =>
-  a.length === b.length && a.every((w, i) => w.start === b[i]!.start && w.end === b[i]!.end && sameRhythm(w.live, b[i]!.live));
+  a.length === b.length &&
+  a.every((w, i) => w.start === b[i]!.start && w.end === b[i]!.end && sameRhythm(w.live, b[i]!.live) && sameRhythm(w.rhythm, b[i]!.rhythm));
 
 /** As duas configs geram os mesmos planos? (Só o que o gerador lê — meta, período, hardcore não entram.) */
 export const sameGeneratorConfig = (a: GeneratorConfig, b: GeneratorConfig): boolean =>
@@ -143,6 +150,8 @@ export function normalizeStudyWindows(raw: unknown): StudyWindow[] {
       janela.live = { pomo: positive(r.pomo), shortBreak: positive(r.shortBreak), longBreak: positive(r.longBreak) };
       if (r.whole === true) janela.live.whole = true;
     }
+    const proprio = normalizeWindowRhythm(w.rhythm);
+    if (proprio) janela.rhythm = proprio;
     out.push(janela);
   }
   return out;

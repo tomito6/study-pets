@@ -110,7 +110,17 @@ export function stopDayAt(windows: StudyWindow[], now: Date, ritmo: LiveRhythm):
     // fato, mas gerada como a rotina que ela foi — o rabo dela não foi rasgado, e tratá-la como
     // corrida reescreveria o fim dela (ver `RunRhythm`).
     const inteira = !w.live && timeToMins(w.end) <= corte;
-    out.push({ start: w.start, end: minsToTime(fim), live: w.live ? { ...w.live } : inteira ? { ...ritmo, whole: true } : { ...ritmo } });
+    // A janela com pomodoro próprio é carimbada com o DELA, e guarda a marca: é ela que
+    // mantém a janela surda às trocas de ritmo feitas antes dela (ver `StudyWindow.rhythm`) —
+    // sem a marca, virar corrida a deixaria ouvir uma troca de manhã e reescreveria a tarde.
+    const vivido = w.rhythm ?? ritmo;
+    const janela: StudyWindow = {
+      start: w.start,
+      end: minsToTime(fim),
+      live: w.live ? { ...w.live } : inteira ? { ...vivido, whole: true } : { ...vivido },
+    };
+    if (w.rhythm) janela.rhythm = { ...w.rhythm };
+    out.push(janela);
   }
   // Nada vivido: parar antes do começo da primeira janela não deixa registro nenhum, e
   // uma lista vazia seria lida como "dia livre" (ver `isDayOff`) — que é outra coisa.
@@ -137,7 +147,9 @@ export function routineAfter(corridas: StudyWindow[], rotina: StudyWindow[], now
     if (!isValidWindow(w)) continue;
     const fim = timeToMins(w.end);
     if (fim <= desde) continue; // já passou: a rotina não volta pra trás
-    out.push({ start: minsToTime(Math.max(timeToMins(w.start), desde)), end: w.end });
+    const volta: StudyWindow = { start: minsToTime(Math.max(timeToMins(w.start), desde)), end: w.end };
+    if (w.rhythm) volta.rhythm = { ...w.rhythm }; // a rotina volta com o pomodoro de cada janela
+    out.push(volta);
   }
   if (out.length === 0) return { ok: false, reason: 'nothing-lived' };
   return { ok: true, windows: out.sort((a, b) => timeToMins(a.start) - timeToMins(b.start)) };

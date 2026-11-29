@@ -106,13 +106,30 @@ export function deriveStartEnd(windows: StudyWindow[]): { start: TimeString; end
 
 /** O formulário vira config. Campo numérico vazio vira NaN — quem salva decide o que fazer. */
 export function normalizeConfig(draft: ConfigDraft, periodStart: DateKey | null): UserConfig {
-  const studyWindows = draft.studyWindows.filter(isValidWindow);
+  const pomo = parseInt(draft.pomo, 10);
+  const shortBreak = parseInt(draft.shortBreak, 10);
+  const longBreak = parseInt(draft.longBreak, 10);
+  // O pomodoro próprio de uma janela (`StudyWindow.rhythm`) só fica guardado quando é diferente
+  // do padrão: igual a ele, a janela volta a seguir o card do Ritmo Pomodoro — e mudar o card
+  // muda junto todas as janelas que não pediram um ritmo seu.
+  // Com uma janela só, o card É o ritmo dela: um ritmo próprio que sobrou de quando havia duas
+  // (a pessoa apagou a outra) mandaria escondido, sem nenhum campo na tela dizendo.
+  const validas = draft.studyWindows.filter(isValidWindow);
+  const studyWindows = validas.map((w) => {
+    if (!w.rhythm) return w;
+    if (validas.length === 1) {
+      const { rhythm: _sozinha, ...janela } = w;
+      return janela;
+    }
+    const { rhythm, ...janela } = w;
+    return rhythm.pomo === pomo && rhythm.shortBreak === shortBreak && rhythm.longBreak === longBreak ? janela : { ...janela, rhythm: { ...rhythm } };
+  });
   return {
     ...deriveStartEnd(studyWindows),
     studyWindows,
-    pomo: parseInt(draft.pomo, 10),
-    shortBreak: parseInt(draft.shortBreak, 10),
-    longBreak: parseInt(draft.longBreak, 10),
+    pomo,
+    shortBreak,
+    longBreak,
     periodStart,
     periodEnd: draft.periodEnd || null,
     skipWeekends: draft.skipWeekends,
@@ -127,7 +144,8 @@ export function normalizeConfig(draft: ConfigDraft, periodStart: DateKey | null)
 }
 
 export const hasMissingNumbers = (cfg: PlannerConfig): boolean =>
-  [cfg.pomo, cfg.shortBreak, cfg.longBreak].some((n) => Number.isNaN(n));
+  [cfg.pomo, cfg.shortBreak, cfg.longBreak].some((n) => Number.isNaN(n)) ||
+  (cfg.studyWindows ?? []).some((w) => !!w.rhythm && [w.rhythm.pomo, w.rhythm.shortBreak, w.rhythm.longBreak].some((n) => !Number.isInteger(n) || n < 1));
 
 export type ConfigSummary =
   | { kind: 'warn'; reason: 'incomplete' | 'no-windows' | 'no-blocks' }

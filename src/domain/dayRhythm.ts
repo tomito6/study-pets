@@ -13,7 +13,7 @@
 // Puro. Quem sabe se o dia "já começou" é a aplicação (application/dayWindows.ts).
 
 import { timeToMins } from './time';
-import type { DateKey, LiveRhythm, RhythmChange, TimeString, UserConfig } from './types';
+import type { DateKey, LiveRhythm, RhythmChange, StudyWindow, TimeString, UserConfig } from './types';
 
 export interface DayRhythmEntry extends LiveRhythm {
   /** Ausente = o dia inteiro. Presente = vale pros blocos que começam deste minuto em diante. */
@@ -103,6 +103,38 @@ export function rhythmChangeFrom(entries: DayRhythmEntry[] | null | undefined, a
   const corte = timeToMins(at);
   const antes = (entries ?? []).filter((e) => !e.from || timeToMins(e.from) < corte);
   return [...antes, { ...onlyRhythm(rhythm), from: at }];
+}
+
+// ---------------------------------------------------------------- o ritmo de uma janela
+
+/**
+ * O ritmo com que nasce um bloco que começa em `minute` DENTRO de `window`, pela mesma regra
+ * do gerador: a corrida vence; senão o ritmo próprio da janela; senão o do dia (o do dia
+ * inteiro, ou a rotina). Por cima vem a troca do meio do dia em vigor — mas uma janela com
+ * ritmo próprio só ouve as trocas feitas dentro dela (ver `StudyWindow.rhythm`).
+ */
+export function windowRhythmAt(
+  window: StudyWindow,
+  routine: LiveRhythm,
+  entries: DayRhythmEntry[] | null | undefined,
+  minute: number,
+): LiveRhythm {
+  const dia = wholeDay(entries) ?? routine;
+  const base = window.live ?? window.rhythm ?? dia;
+  const chao = window.rhythm ? timeToMins(window.start) : -Infinity;
+  let hit: LiveRhythm | null = null;
+  for (const e of changesOf(entries)) {
+    const at = timeToMins(e.from!);
+    if (at <= minute && at >= chao) hit = e;
+  }
+  return onlyRhythm(hit ?? base);
+}
+
+/** O ritmo próprio de uma janela lido do documento: três inteiros de 1 a 600, ou nada. */
+export function normalizeWindowRhythm(raw: unknown): LiveRhythm | undefined {
+  if (!isObj(raw)) return undefined;
+  const r = { pomo: raw.pomo as number, shortBreak: raw.shortBreak as number, longBreak: raw.longBreak as number };
+  return isValidRhythm(r) ? r : undefined;
 }
 
 // ---------------------------------------------------------------- leitura do documento

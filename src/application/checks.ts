@@ -13,7 +13,7 @@ import { derived, state } from '../store/store';
 import { checkOnlyByTimer } from './checkMode';
 import { isRestDayKey } from './dayWindows';
 import { activePet } from './pets';
-import { blocksForDay, isBonusDayKey, rhythmAtDay } from './plan';
+import { blocksForDay, isBonusDayKey, rhythmAtMinute } from './plan';
 import { scheduleSave } from './save';
 import { cheerStreakIfGrew, streakNow } from './streakCheer';
 
@@ -94,7 +94,7 @@ function markBlock(dateKey: DateKey, block: StudyBlock, day: Record<TimeString, 
     petLevel: pet ? petLevel(pet) : 1,
     ...dayContext(dateKey, block, day),
     dailyStudyMin: state.config.dailyStudyMin ?? 0,
-    longBreakMins: rhythmAtDay(dateKey, timeToMins((estudoAntes ?? block).time)).longBreak,
+    longBreakMins: rhythmAtMinute(dateKey, timeToMins((estudoAntes ?? block).time)).longBreak,
     now,
   });
   const record = { pet: pet?.id ?? null, bonus };
