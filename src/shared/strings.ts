@@ -701,7 +701,7 @@ export const strings = {
     fab: 'Configurações',
     back: '← Voltar',
     title: 'Configurações',
-    tabs: { day: 'Estrutura da rotina', general: 'Geral' },
+    tabs: { day: 'Rotina', focus: 'Foco', ambient: 'Ambiente', account: 'Conta e dados' },
     reset: '↺ Padrão',
     save: 'Salvar',
     incomplete: 'Preencha todos os campos antes de salvar.',
