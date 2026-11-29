@@ -14,11 +14,13 @@ import { legalUrl } from '../../application/platform';
 import { clearSettingsRequest, saveSettings } from '../../application/settings';
 import { clearSetupTour, finishTour, restartTour } from '../../application/tutorial';
 import { SETTINGS_TOUR } from '../../domain/tutorial';
-import { defaultDraft, draftFromConfig, normalizeConfig } from '../../domain/settings';
+import { defaultDraft, draftFromConfig, normalizeConfig, weekProblem } from '../../domain/settings';
 import type { ConfigDraft } from '../../domain/settings';
-import type { RhythmDraft } from '../../domain/dayRhythm';
-import type { LiveRhythm, StudyWindow } from '../../domain/types';
 import type { DayMode } from '../../domain/dayMode';
+import { currentWeekKeys } from '../../domain/analytics';
+import { routineDayConfig } from '../../application/weekPreview';
+import { weekdayIndex } from '../../domain/weekRoutine';
+import { dk } from '../../domain/time';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 import { state, useAppState } from '../../store/store';
@@ -29,7 +31,7 @@ import { FitStudyModal } from './FitStudyModal';
 import { FocusCheckSection } from './FocusCheckSection';
 import { CalendarImportSection } from './CalendarImportSection';
 import { SiteBlockSection } from './SiteBlockSection';
-import { StudyWindowsEditor, appendWindow } from './StudyWindowsEditor';
+import { WeekDayEditor, withWindowRhythm } from './WeekDayEditor';
 import { AvatarPicker } from './AvatarPicker';
 import { SettingsTour } from './SettingsTour';
 import { SoundSection } from './SoundSection';
@@ -80,6 +82,8 @@ export function SettingsPage() {
   const [modal, setModal] = useState<SettingsModal>('none');
   /** O 🎯 de uma sessão abre o Encaixar pra ela; o botão do card, pro ritmo padrão (`null`). */
   const [fitSession, setFitSession] = useState<number | null>(null);
+  /** O dia aberto no editor da semana (0 = segunda). Abre no dia da semana de hoje. */
+  const [openDay, setOpenDay] = useState(() => weekdayIndex(dk(new Date())));
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const patch = (p: Partial<ConfigDraft>) => setDraft((d) => ({ ...d, ...p }));
@@ -88,6 +92,7 @@ export function SettingsPage() {
   const openSettings = () => {
     setDraft(draftFromConfig(state.config));
     setStab('day');
+    setOpenDay(weekdayIndex(dk(new Date())));
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     setOpen(true);
     setTourSuspenso(false);
@@ -183,7 +188,7 @@ export function SettingsPage() {
   const save = () => {
     const r = saveSettings(draft);
     if (!r.ok) {
-      showToast(t.incomplete);
+      showToast(r.reason === 'incomplete' ? t.incomplete : weekError ?? t.incomplete);
       return;
     }
     // Hoje já tem fato (check, timer, pausa…): ritmo e janelas novos ficam pra amanhã, e a
@@ -225,8 +230,14 @@ export function SettingsPage() {
   const periodStart = state.config.periodStart || '';
   const savedDraft = draftFromConfig(state.config);
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedDraft);
-  const invalidRhythm = rhythmError(draft);
-  const janelaDoEncaixe = fitSession !== null && draft.studyWindows.length >= 2 ? draft.studyWindows[fitSession] : undefined;
+  const problema = weekProblem(draft.week);
+  const weekError = problema && (problema.kind === 'empty-day' ? t.week.problem['empty-day'](t.week.daysLong[problema.day]!) : t.week.problem['all-rest']);
+  const invalidRhythm = rhythmError(draft) ?? weekError ?? undefined;
+  // "Como fica o dia" e o Encaixar são do dia aberto no editor da semana; os eventos que se
+  // repetem vêm da data dele nesta semana.
+  const cfgDoDia = routineDayConfig(cfgPreview, openDay);
+  const dataDoDia = currentWeekKeys(new Date())[openDay]!;
+  const janelaDoEncaixe = fitSession !== null ? draft.week[openDay]?.[fitSession] : undefined;
   const sessaoDoEncaixe = janelaDoEncaixe && {
     start: janelaDoEncaixe.start,
     end: janelaDoEncaixe.end,
@@ -283,28 +294,29 @@ export function SettingsPage() {
                         ))}
                       </div>
                     </div>
-                    <div className={'row block ' + secao('st-sec-windows')} id="st-sec-windows">
-                      <div className="between"><b>Janelas de estudo</b>
-                        <button type="button" className="linkbtn" onClick={() => patch({ studyWindows: appendWindow(draft.studyWindows) })}>
-                          {t.windows.add}
-                        </button>
-                      </div>
-                      {/* Com duas sessões ou mais, cada uma mostra o pomodoro dela embaixo do horário:
-                          apagado enquanto segue o card do Ritmo Pomodoro, cheio (com o ↺) quando tem um
-                          próprio. Com uma só, o card já é o ritmo dela. */}
-                      <StudyWindowsEditor
-                        windows={draft.studyWindows}
-                        onChange={studyWindows => patch({ studyWindows })}
-                        rhythms={draft.studyWindows.length >= 2 ? draft.studyWindows.map(w => windowRhythmRow(w, draft)) : undefined}
-                        onRhythm={(i, v) => patch({ studyWindows: draft.studyWindows.map((w, j) => (j === i ? withWindowRhythm(w, v) : w)) })}
-                        onFit={i => { setFitSession(i); setModal('fit'); }}
-                      />
-                    </div>
-                    <div className="row"><div>
-                      <label htmlFor="cfg-skip-weekends"><b>Pausar nos fins de semana</b></label>
-                      <small>{t.period.skipWeekendsSub}</small>
-                    </div><Switch id="cfg-skip-weekends" checked={draft.skipWeekends} onChange={skipWeekends => patch({ skipWeekends })} /></div>
+                    {/* A semana é o editor da rotina (a 2A): cada dia com as sessões dele, folga
+                        em qualquer dia. Toque num dia e ele abre ali mesmo. */}
+                    <WeekPreview
+                      cfg={cfgPreview}
+                      sectionClass={secao('st-sec-windows')}
+                      edit={{
+                        open: openDay,
+                        onOpen: setOpenDay,
+                        panel: (
+                          <WeekDayEditor
+                            day={openDay}
+                            draft={draft}
+                            onWeek={(week) => patch({ week })}
+                            onFit={(i) => { setFitSession(i); setModal('fit'); }}
+                          />
+                        ),
+                      }}
+                    />
                   </section>
+                  <div className={secao('st-sec-preview')} id="st-sec-preview">
+                    <div className="st-section-head"><div className="st-section-title">{t.summary.titleOn[openDay]}</div></div>
+                    <ConfigPreview cfg={cfgDoDia} rest={cfgDoDia.studyWindows.length === 0} />
+                  </div>
                   <div className={secao('st-sec-period')} id="st-sec-period">
                     <div className="st-section-head"><div className="st-section-title">{t.period.title}</div></div>
                     <div className="st-section-desc">{t.period.desc}</div>
@@ -325,13 +337,6 @@ export function SettingsPage() {
                   </div>
 
                   <CalendarImportSection highlight={focus === 'calendar'} />
-
-                  <div className={secao('st-sec-preview')} id="st-sec-preview">
-                    <div className="st-section-head"><div className="st-section-title">{t.summary.title}</div></div>
-                    <div className="st-section-desc">{t.summary.desc}</div>
-                    <ConfigPreview cfg={cfgPreview} />
-                  </div>
-                  <WeekPreview cfg={cfgPreview} sectionClass={secao('st-sec-week')} />
                 </div>
                 <aside className="stack">
                   <CyclePreview draft={draft} />
@@ -518,12 +523,15 @@ export function SettingsPage() {
 
       <FitStudyModal
         open={modal === 'fit'}
-        cfgBase={cfgPreview}
+        cfgBase={cfgDoDia}
+        dayKey={dataDoDia}
         session={sessaoDoEncaixe}
         onApply={(pomo, short, long) => {
           if (sessaoDoEncaixe && fitSession !== null) {
             const v = { pomo: String(pomo), shortBreak: String(short), longBreak: String(long) };
-            patch({ studyWindows: draft.studyWindows.map((w, j) => (j === fitSession ? withWindowRhythm(w, v) : w)) });
+            const dia = draft.week[openDay] ?? [];
+            const week = draft.week.map((l, d) => (d === openDay ? dia.map((w, j) => (j === fitSession ? withWindowRhythm(w, v) : w)) : l));
+            patch({ week });
           } else patch({ pomo: String(pomo), shortBreak: String(short), longBreak: String(long) });
         }}
         onClose={() => setModal('none')}
@@ -532,25 +540,4 @@ export function SettingsPage() {
       <DeleteAccountModal open={modal === 'delete'} onClose={() => setModal('none')} onDone={close} />
     </>
   );
-}
-
-// ---------------------------------------------------------------- o pomodoro de cada sessão
-
-const asText = (n: number): string => (Number.isFinite(n) ? String(n) : '');
-const asNumber = (s: string): number => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
-
-/** A linha de ritmo de uma sessão: o dela, ou o do card (apagado) enquanto ela segue o padrão. */
-function windowRhythmRow(w: StudyWindow, draft: ConfigDraft): { value: RhythmDraft; inherited: boolean } {
-  if (!w.rhythm) return { value: { pomo: draft.pomo, shortBreak: draft.shortBreak, longBreak: draft.longBreak }, inherited: true };
-  return { value: { pomo: asText(w.rhythm.pomo), shortBreak: asText(w.rhythm.shortBreak), longBreak: asText(w.rhythm.longBreak) }, inherited: false };
-}
-
-/** Mexer num número dá à sessão um ritmo só dela; o ↺ (`null`) a devolve pro card. */
-function withWindowRhythm(w: StudyWindow, v: RhythmDraft | null): StudyWindow {
-  if (!v) {
-    const { rhythm: _padrao, ...janela } = w;
-    return janela;
-  }
-  const rhythm: LiveRhythm = { pomo: asNumber(v.pomo), shortBreak: asNumber(v.shortBreak), longBreak: asNumber(v.longBreak) };
-  return { ...w, rhythm };
 }

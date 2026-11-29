@@ -66,10 +66,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** A mesma lista nos sete dias da semana (o rascunho guarda um dia por linha). */
+const semana = (l: StudyWindow[]): StudyWindow[][] => Array.from({ length: 7 }, () => l.map((w) => ({ ...w })));
+
 describe('a rotina com um ritmo por sessão', () => {
   it('salvar a tarde em 50 nas Configurações: todo dia novo nasce assim, e o ritmo vai pro documento', () => {
     const d = draftFromConfig(state.config);
-    d.studyWindows = [MANHA, { ...TARDE, rhythm: R50 }];
+    d.week = semana([MANHA, { ...TARDE, rhythm: R50 }]);
     expect(saveSettings(d, em('08:00'))).toEqual({ ok: true, plan: 'from-today' });
     expect(state.config.studyWindows).toEqual([MANHA, { ...TARDE, rhythm: R50 }]);
     expect(estudos(AMANHA, '09:00', '12:00')[0]).toMatchObject({ endTime: '09:25' });
@@ -80,7 +83,7 @@ describe('a rotina com um ritmo por sessão', () => {
     marcar(HOJE, '09:00', em('09:30'));
     const hoje = blocksForDay(HOJE);
     const d = draftFromConfig(state.config);
-    d.studyWindows = [MANHA, { ...TARDE, rhythm: R50 }];
+    d.week = semana([MANHA, { ...TARDE, rhythm: R50 }]);
     expect(saveSettings(d, em('10:03'))).toEqual({ ok: true, plan: 'from-tomorrow' });
     expect(blocksForDay(HOJE)).toEqual(hoje);
     expect(estudos(AMANHA, '14:00', '18:00')[0]).toMatchObject({ endTime: '14:50' });
@@ -88,7 +91,7 @@ describe('a rotina com um ritmo por sessão', () => {
 
   it('um número vazio numa sessão é recusado, como no card', () => {
     const d = draftFromConfig(state.config);
-    d.studyWindows = [MANHA, { ...TARDE, rhythm: { pomo: NaN, shortBreak: 10, longBreak: 30 } }];
+    d.week = semana([MANHA, { ...TARDE, rhythm: { pomo: NaN, shortBreak: 10, longBreak: 30 } }]);
     expect(saveSettings(d, em('08:00'))).toEqual({ ok: false, reason: 'incomplete' });
   });
 

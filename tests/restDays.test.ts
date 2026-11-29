@@ -19,31 +19,33 @@ describe('domínio: o que é dia de descanso', () => {
   const cfg = { studyWindows: [w('09:00', '18:00')], skipWeekends: true };
   const janelas = { studyWindows: [w('10:00', '12:00')] };
 
-  it('fim de semana pausado descansa; janelas abertas nele desfazem a pausa só daquele dia', () => {
-    expect(restDayKind({ skipWeekends: true, isWeekend: true, override: null })).toBe('weekend');
-    expect(restDayKind({ skipWeekends: true, isWeekend: true, override: janelas })).toBeNull();
-    expect(restDayKind({ skipWeekends: false, isWeekend: true, override: null })).toBeNull();
-    expect(restDayKind({ skipWeekends: true, isWeekend: false, override: null })).toBeNull();
+  it('folga da rotina descansa; janelas abertas nela desfazem a folga só daquele dia', () => {
+    expect(restDayKind({ routineRest: true, override: null })).toBe('weekend');
+    expect(restDayKind({ routineRest: true, override: janelas })).toBeNull();
+    expect(restDayKind({ routineRest: false, override: null })).toBeNull();
   });
 
   it('dia declarado livre descansa em qualquer dia da semana', () => {
-    expect(restDayKind({ skipWeekends: false, isWeekend: false, override: { studyWindows: [] } })).toBe('off');
-    expect(restDayKind({ skipWeekends: true, isWeekend: true, override: { studyWindows: [] } })).toBe('off');
+    expect(restDayKind({ routineRest: false, override: { studyWindows: [] } })).toBe('off');
+    expect(restDayKind({ routineRest: true, override: { studyWindows: [] } })).toBe('off');
   });
 
-  it('dia bônus = fim de semana pausado com janelas abertas, e só ele', () => {
-    expect(isBonusDay({ skipWeekends: true, isWeekend: true, override: janelas })).toBe(true);
-    expect(isBonusDay({ skipWeekends: true, isWeekend: true, override: null })).toBe(false);
-    expect(isBonusDay({ skipWeekends: true, isWeekend: true, override: { studyWindows: [] } })).toBe(false);
-    expect(isBonusDay({ skipWeekends: false, isWeekend: true, override: janelas })).toBe(false);
-    expect(isBonusDay({ skipWeekends: true, isWeekend: false, override: janelas })).toBe(false);
+  it('dia bônus = folga da rotina com janelas abertas, e só ele', () => {
+    expect(isBonusDay({ routineRest: true, override: janelas })).toBe(true);
+    expect(isBonusDay({ routineRest: true, override: null })).toBe(false);
+    expect(isBonusDay({ routineRest: true, override: { studyWindows: [] } })).toBe(false);
+    expect(isBonusDay({ routineRest: false, override: janelas })).toBe(false);
   });
 
-  it('as janelas do dia: as editadas, nenhuma no fim de semana pausado, senão as da rotina', () => {
-    expect(windowsForDay(cfg, janelas, true)).toEqual(janelas.studyWindows);
-    expect(windowsForDay(cfg, null, true)).toEqual([]);
-    expect(windowsForDay(cfg, null, false)).toEqual(cfg.studyWindows);
-    expect(windowsForDay({ ...cfg, skipWeekends: false }, null, true)).toEqual(cfg.studyWindows);
+  it('as janelas do dia: as editadas, nenhuma na folga, senão as da rotina daquele dia da semana', () => {
+    expect(windowsForDay(cfg, janelas, 5)).toEqual(janelas.studyWindows);
+    expect(windowsForDay(cfg, null, 5)).toEqual([]);
+    expect(windowsForDay(cfg, null, 2)).toEqual(cfg.studyWindows);
+    expect(windowsForDay({ ...cfg, skipWeekends: false }, null, 6)).toEqual(cfg.studyWindows);
+    const semana = { ...cfg, weekWindows: { wed: [], sat: [w('10:00', '12:00')] } };
+    expect(windowsForDay(semana, null, 2)).toEqual([]);
+    expect(windowsForDay(semana, null, 5)).toEqual([w('10:00', '12:00')]);
+    expect(windowsForDay(semana, null, 6)).toEqual([]);
   });
 
   it('isWeekendKey: sábado e domingo', () => {

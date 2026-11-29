@@ -90,7 +90,19 @@ export interface UserConfig {
   hardcore: HardcoreConfig;
   /** Bloqueio de sites durante o estudo — independente do hardcore (ver domain/siteBlock.ts). */
   siteBlock: SiteBlockConfig;
+  /**
+   * As sessões de cada dia da semana (2026-11-29, a 2A de prototypes/semana-e-ritmos.html).
+   * Dia ausente segue `studyWindows`; lista vazia é folga. Ausente o campo = sete dias iguais,
+   * que é o que todo documento de antes tem. Ver domain/weekRoutine.ts.
+   */
+  weekWindows?: WeekWindows;
 }
+
+/** Os dias da semana como chave do documento, de segunda a domingo (o `dayIdx` do app). */
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** As sessões de cada dia da semana que difere do padrão. Lista vazia = folga. */
+export type WeekWindows = Partial<Record<WeekdayKey, StudyWindow[]>>;
 
 /**
  * Modo hardcore: só a penalidade. A lista de sites saiu daqui em 2026-09-08 e

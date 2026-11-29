@@ -33,15 +33,17 @@ interface Props {
   onRhythm?: (i: number, value: RhythmDraft | null) => void;
   /** O 🎯 de cada sessão: encaixar o pomodoro dela no horário dela. Só as Configurações dão. */
   onFit?: (i: number) => void;
+  /** Apagar a última sessão deixa a lista vazia (no editor da semana, isso é folga). */
+  allowEmpty?: boolean;
 }
 
 const RHYTHM_FIELDS = ['pomo', 'shortBreak', 'longBreak'] as const;
 
-export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhythms, onRhythm, onFit }: Props) {
+export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhythms, onRhythm, onFit, allowEmpty }: Props) {
   const update = (i: number, patch: Partial<StudyWindow>) =>
     onChange(windows.map((w, j) => (j === i ? { ...w, ...patch } : w)));
   const remove = (i: number) => {
-    if (windows.length <= 1) {
+    if (!allowEmpty && windows.length <= 1) {
       showToast(t.atLeastOne);
       return;
     }

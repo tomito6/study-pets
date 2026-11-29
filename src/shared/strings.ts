@@ -173,7 +173,7 @@ export const strings = {
     doneLabel: 'concluído',
     dragTitle: 'Arraste pra mudar o horário',
     dragGhost: (start: string, end: string) => `${start} – ${end}`,
-    freeWeekend: '🌴 Fim de semana livre',
+    freeWeekend: '🌴 Folga',
     freeDayHint: 'Quer estudar mesmo assim? Toque em 🕘 Estrutura do dia e abra uma janela — só pra este dia.',
     notYet: 'Ainda não chegou 🔮',
     dayClosed: 'Dia encerrado 🔒',
@@ -201,7 +201,7 @@ export const strings = {
       count: (done: number, total: number) => `${done}/${total}`,
       open: 'Abrir o dia',
       empty: 'Sem blocos neste dia.',
-      rest: { weekend: '🌴 Fim de semana livre', off: '🌴 Dia livre' },
+      rest: { weekend: '🌴 Folga', off: '🌴 Dia livre' },
       hint: 'Deslize pra ver os outros dias.',
     },
     side: {
@@ -215,7 +215,7 @@ export const strings = {
     },
     week: {
       hour: (h: number) => `${h}h`,
-      rest: { weekend: 'Fim de semana', off: 'Dia livre' },
+      rest: { weekend: 'Folga', off: 'Dia livre' },
       open: (day: string) => `Abrir ${day}`,
       drag: 'Arraste pra mover — pra outro horário ou outro dia',
     },
@@ -403,7 +403,7 @@ export const strings = {
     savedBoth: 'Dia ajustado ✓',
     dayOffSet: 'Dia livre 🌴',
     restored: 'Rotina de volta ↺',
-    weekendNote: '🌴 Fim de semana livre. Adicione uma janela pra estudar mesmo assim — só neste dia; os outros continuam de folga.',
+    weekendNote: '🌴 Folga na rotina. Adicione uma janela pra estudar mesmo assim — só neste dia.',
     refusal: {
       closed: 'Dia encerrado 🔒',
       past: 'Esse dia já passou.',
@@ -485,8 +485,8 @@ export const strings = {
       once: 'Seis passos, só desta vez.',
       steps: {
         'set-windows': {
-          title: 'Janelas de estudo',
-          body: 'As faixas do dia em que você estuda — o app só monta pomodoro dentro delas. Duas janelas com um buraco no meio é o jeito de dizer "de manhã e de noite".',
+          title: 'A semana',
+          body: 'Cada dia com as sessões dele — o app só monta pomodoro dentro delas. Toque num dia pra mudar; dia sem sessão é folga.',
         },
         'set-rhythm': {
           title: 'Ritmo do pomodoro',
@@ -658,7 +658,7 @@ export const strings = {
     day: 'dia',
     days: 'dias',
     dotBefore: (d: string) => `${d} — antes de você começar`,
-    dotWeekend: (d: string) => `${d} — fim de semana pausado`,
+    dotWeekend: (d: string) => `${d} — folga`,
     dotOff: (d: string) => `${d} — dia livre`,
     dotFuture: (d: string) => `${d} — futuro`,
     dotMet: (d: string, done: number) => `${d}: ${done} min ✓`,
@@ -670,7 +670,7 @@ export const strings = {
     heatmapTitle: 'Plano cumprido — 16 semanas',
     cellFuture: (d: string) => `${d} — futuro`,
     cellBefore: (d: string) => `${d} — antes de você começar`,
-    cellWeekend: (d: string) => `${d} — fim de semana`,
+    cellWeekend: (d: string) => `${d} — folga`,
     cellOff: (d: string) => `${d} — dia livre`,
     cellValue: (d: string, today: boolean, done: number, goal: number, pct: number) =>
       `${d}${today ? ' (hoje)' : ''}: ${done} de ${goal} min (${pct}%)`,
@@ -709,7 +709,10 @@ export const strings = {
     savedFromTomorrow: 'Salvo. Vale a partir de amanhã — o dia de hoje já começou e fica como está. Pra mudar o ritmo de hoje: 🕘 Estrutura do dia.',
     summary: {
       title: 'Como fica o dia',
+      /** O dia aberto no editor da semana dá o título: "Como fica a quarta". */
+      titleOn: ['Como fica a segunda', 'Como fica a terça', 'Como fica a quarta', 'Como fica a quinta', 'Como fica a sexta', 'Como fica o sábado', 'Como fica o domingo'],
       desc: 'Um dia com as janelas e o ritmo acima. Refeições e eventos entram pelo Plano.',
+      rest: '🌴 Folga',
       warn: {
         incomplete: 'Preencha todos os campos para ver o resumo.',
         'no-windows': 'Adicione pelo menos uma janela de estudo válida.',
@@ -742,6 +745,21 @@ export const strings = {
       total: (pomos: number, events: string | null, xp: number) =>
         `de estudo · ${pomos} pomos${events ? ` · +${events} em eventos` : ''} · ~${xp} XP`,
       warn: 'Preencha as janelas e o ritmo acima pra ver a semana.',
+      /** O editor da semana (2026-11-29, a 2A): cada dia com as sessões dele. */
+      titleEdit: 'A semana',
+      daysLong: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'],
+      openDay: (day: string) => `Editar ${day}`,
+      addSession: '+ Sessão',
+      restButton: '🌴 Folga',
+      copyTo: 'Copiar pra',
+      copySame: (day: string) => `${day} já está igual`,
+      copied: (day: string) => `Copiado pra ${day}`,
+      copyAll: 'Todos',
+      copiedAll: 'Copiado pra semana inteira',
+      problem: {
+        'empty-day': (day: string) => `${day}: nenhuma sessão válida.`,
+        'all-rest': 'A semana precisa de pelo menos um dia com sessão.',
+      },
     },
     windows: {
       title: 'Janelas de estudo',
@@ -787,8 +805,6 @@ export const strings = {
       startFixed: 'O início é fixo. Use "Apagar todo o histórico" pra recomeçar.',
       hint: 'O início é fixo — só muda apagando todo o histórico.',
       clearEnd: 'Usar sem data de fim',
-      skipWeekends: 'Pular finais de semana',
-      skipWeekendsSub: 'Sábado e domingo ficam livres, sem blocos e sem cobrança de meta. Num fim de semana específico dá pra abrir uma janela em 🕘 Estrutura do dia.',
     },
     goal: {
       title: 'Meta diária',

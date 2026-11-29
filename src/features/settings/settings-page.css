@@ -625,3 +625,42 @@
   #settings-panel .sw-rhythm .swr input { width: 40px; }
   #settings-panel .swr-fit, #settings-panel .swr-reset { padding: 4px; }
 }
+/* O editor da semana (2026-11-29, a 2A de prototypes/semana-e-ritmos.html): cada régua é um
+   botão, e o dia aberto vira uma caixa com as sessões dele, "+ Sessão", "🌴 Folga" e
+   "Copiar pra". "Como fica o dia" sobe pra logo depois do cartão, porque mostra o dia aberto. */
+#settings-panel .we > .st-card { padding: 0; margin-top: 12px; background: transparent; border: 0; box-shadow: none; }
+#settings-panel .we-desc { margin-top: 4px; }
+#settings-panel .wk-row.we-pick { grid-template-columns: 34px minmax(0,1fr) 54px 14px; }
+#settings-panel .wk-row[role=button] { cursor: pointer; border-radius: 8px; padding: 4px 6px; margin: 0 -6px; }
+#settings-panel .wk-row[role=button]:hover { background: var(--tint); }
+#settings-panel .wk-row[role=button]:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+#settings-panel .wk-row.axis.we-pick { padding: 0 6px; margin: 0 -6px; }
+#settings-panel .we-chev { color: var(--muted); font-size: 13px; line-height: 1; text-align: center; }
+#settings-panel .we-box { border: 1px solid var(--line); border-radius: 13px; padding: 6px 12px 12px; margin: 2px -12px 6px; background: var(--paper); }
+#settings-panel .we-box .wk-row.open { margin-bottom: 10px; }
+#settings-panel .we-box .wk-row.open:hover { background: none; }
+#settings-panel .we-box .wk-row.open .wk-day { color: var(--ink); font-weight: 700; }
+#settings-panel #week-day-editor .sw-row:first-child { padding-top: 2px; }
+#settings-panel .we-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#settings-panel .we-act {
+  border: 1px solid var(--green); background: var(--tint); color: var(--green);
+  border-radius: 999px; padding: 5px 13px; font: 650 13px var(--font-ui); cursor: pointer;
+}
+#settings-panel .we-act.rest { border-style: dashed; border-color: var(--line); background: none; color: var(--ink); }
+#settings-panel .we-act:hover { filter: brightness(.97); }
+#settings-panel .we-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+#settings-panel .we-copy span { margin-right: 2px; }
+#settings-panel .we-copy button {
+  border: 1px solid var(--line); background: none; color: var(--ink);
+  border-radius: 999px; padding: 3px 10px; font: 500 12.5px var(--font-ui); cursor: pointer;
+}
+#settings-panel .we-copy button:hover { background: var(--tint); }
+#settings-panel .we-copy button.we-all { margin-left: 4px; }
+#settings-panel .we-copy button.same { background: var(--sage); border-color: var(--green); color: var(--green); cursor: default; }
+@media(max-width:680px) {
+  #settings-panel .routine #st-sec-preview { order: 2; }
+}
+@media(max-width:520px) {
+  #settings-panel .we-box { margin-inline: -10px; padding-inline: 10px; }
+  #settings-panel .wk-row.we-pick { grid-template-columns: 30px minmax(0,1fr) 46px 12px; gap: 6px; }
+}

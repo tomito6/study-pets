@@ -25,7 +25,8 @@ import { modeForDay } from '../domain/dayMode';
 import { blockagesOnly } from '../domain/planner';
 import { isValidWindow } from '../domain/settings';
 import type { DayMode } from '../domain/dayMode';
-import { dk, isWeekendKey, minsToTime, timeToMins } from '../domain/time';
+import { dk, minsToTime, timeToMins } from '../domain/time';
+import { weekdayIndex } from '../domain/weekRoutine';
 import type { DateKey, LiveRhythm, StudyBlock, StudyWindow } from '../domain/types';
 import { derived, notify, state } from '../store/store';
 import { rescheduleEndOfDayPrompt } from './dayEnd';
@@ -42,6 +43,7 @@ import {
   restKindOf,
   rhythmAtDay,
   routineConfigAt,
+  routineRestOn,
 } from './plan';
 import { scheduleSave } from './save';
 
@@ -60,7 +62,7 @@ export const dayWindowsOverride = (dateKey: DateKey): DayWindowsOverride | null 
 
 /** As janelas que valem pro dia: as editadas; nenhuma no fim de semana pausado; senão as da rotina — a que valia NAQUELE dia. */
 export const effectiveWindows = (dateKey: DateKey): StudyWindow[] =>
-  windowsForDay(configAtDay(dateKey), dayWindowsOverride(dateKey), isWeekendKey(dateKey));
+  windowsForDay(configAtDay(dateKey), dayWindowsOverride(dateKey), weekdayIndex(dateKey));
 
 /** Por que o dia está sem blocos (fim de semana pausado / dia livre), ou null. */
 export const restKindKey = (dateKey: DateKey): RestKind | null => restKindOf(dateKey);
@@ -88,7 +90,7 @@ export function previewDayPlan(
     if (dayModeOf(dateKey) === 'live') return blocksForDay(dateKey);
     // Indo pro ao vivo: fica o que já foi vivido (a manhã marcada vira corrida) e os compromissos.
     const ov = overrideForMode(dateKey, 'live', now);
-    const rest = restDayKind({ skipWeekends: state.config.skipWeekends === true, isWeekend: isWeekendKey(dateKey), override: ov });
+    const rest = restDayKind({ routineRest: routineRestOn(dateKey), override: ov });
     if (rest !== null) return [];
     const events = getEventsForDate(dateKey);
     if (!ov) return blockagesOnly(events);
@@ -215,7 +217,7 @@ export function setDayMode(dateKey: DateKey, mode: DayMode, now: Date = new Date
  */
 export function windowsInMode(dateKey: DateKey, mode: DayMode, now: Date = new Date()): StudyWindow[] {
   if (dayModeOf(dateKey) === mode) return effectiveWindows(dateKey);
-  return windowsForDay(configAtDay(dateKey), overrideForMode(dateKey, mode, now) ?? null, isWeekendKey(dateKey));
+  return windowsForDay(configAtDay(dateKey), overrideForMode(dateKey, mode, now) ?? null, weekdayIndex(dateKey));
 }
 
 /**
@@ -440,7 +442,7 @@ const entriesKey = (e: DayRhythmEntry[] | null | undefined): string =>
 function sessionsWrite(dateKey: DateKey, windows: StudyWindow[], rows: LiveRhythm[], now: Date): { override: StudyWindow[] | null; entries: DayRhythmEntry[] | null } {
   const out = sessionsOutcome(dateKey, windows, rows, now);
   const rotina = routineRhythmOf(dateKey);
-  const daRotina = windowsForDay(configAtDay(dateKey), null, isWeekendKey(dateKey));
+  const daRotina = windowsForDay(configAtDay(dateKey), null, weekdayIndex(dateKey));
   const igualARotina = out.entries === null && daRotina.length > 0 && sessionKey(out.windows, rotina) === sessionKey(daRotina, rotina);
   return { override: igualARotina ? null : out.windows, entries: out.entries };
 }

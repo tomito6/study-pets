@@ -12,7 +12,7 @@ import { currentDayKey, getEventsForDate } from '../../application/plan';
 import { fitStudySuggestions, formatCompact } from '../../domain/settings';
 import type { FitSuggestion } from '../../domain/settings';
 import { minsToTime } from '../../domain/time';
-import type { LiveRhythm, PlannerConfig, TimeString } from '../../domain/types';
+import type { DateKey, LiveRhythm, PlannerConfig, TimeString } from '../../domain/types';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 import { state } from '../../store/store';
@@ -28,9 +28,14 @@ interface Props {
   onClose: () => void;
   /** A sessão cujo pomodoro se encaixa, com o ritmo que ela tem agora. Ausente = o card. */
   session?: { start: TimeString; end: TimeString; rhythm: LiveRhythm };
+  /**
+   * A data cujos eventos entram na simulação: a do dia da semana aberto nas Configurações
+   * (`cfgBase` já é a rotina daquele dia). Ausente = o dia visível no Plano, com as janelas dele.
+   */
+  dayKey?: DateKey;
 }
 
-export function FitStudyModal({ open, cfgBase, onApply, onClose, session }: Props) {
+export function FitStudyModal({ open, cfgBase, onApply, onClose, session, dayKey }: Props) {
   const [pomo, setPomo] = useState('25');
   const [short, setShort] = useState('5');
   const [long, setLong] = useState('20');
@@ -54,15 +59,16 @@ export function FitStudyModal({ open, cfgBase, onApply, onClose, session }: Prop
       long: parseInt(long, 10) || 20,
       flex,
     };
-    const key = currentDayKey();
+    const key = dayKey ?? currentDayKey();
     if (session) {
       // A sessão é uma janela da rotina: as janelas só do dia visível não entram aqui.
       const i = (cfgBase.studyWindows ?? []).findIndex((w) => w.start === session.start && w.end === session.end);
       setTop(i < 0 ? [] : fitStudySuggestions(cfgBase, getEventsForDate(key), ideal, i));
       return;
     }
-    // O dia visível pode ter janelas só dele: a simulação usa as que valem pra ele.
-    const ov = dayWindowsOverride(key);
+    // O dia visível pode ter janelas só dele: a simulação usa as que valem pra ele. (Com
+    // `dayKey`, a simulação é da rotina daquele dia da semana — sem janela editada.)
+    const ov = dayKey ? null : dayWindowsOverride(key);
     const cfg = ov && ov.studyWindows.length > 0 ? { ...cfgBase, studyWindows: ov.studyWindows } : cfgBase;
     setTop(fitStudySuggestions(cfg, getEventsForDate(key), ideal));
   };

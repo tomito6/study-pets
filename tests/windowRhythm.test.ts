@@ -132,19 +132,25 @@ describe('o documento', () => {
 });
 
 describe('as Configurações', () => {
+  /** A mesma lista nos sete dias da semana (o rascunho guarda um dia por linha). */
+  const semana = (l: StudyWindow[]): StudyWindow[][] => Array.from({ length: 7 }, () => l.map((w) => ({ ...w })));
+
   it('o ritmo de uma sessão igual ao card some (ela volta a seguir o card); diferente, fica', () => {
-    const d = { ...defaultDraft(), studyWindows: [{ ...MANHA, rhythm: { ...R25 } }, { ...TARDE, rhythm: R50 }] };
+    const d = { ...defaultDraft(), week: semana([{ ...MANHA, rhythm: { ...R25 } }, { ...TARDE, rhythm: R50 }]) };
     expect(normalizeConfig(d, '2026-08-01').studyWindows).toEqual([MANHA, { ...TARDE, rhythm: R50 }]);
   });
 
-  it('com uma sessão só, o card é o ritmo dela — um ritmo próprio que sobrou some', () => {
-    const d = { ...defaultDraft(), studyWindows: [{ ...MANHA, rhythm: R50 }] };
-    expect(normalizeConfig(d, '2026-08-01').studyWindows).toEqual([MANHA]);
+  it('com uma sessão só, o ritmo próprio fica — no editor da semana a linha dele aparece sempre (um sábado curto tem o ritmo dele)', () => {
+    const d = { ...defaultDraft(), week: semana([{ ...MANHA, rhythm: R50 }]) };
+    expect(normalizeConfig(d, '2026-08-01').studyWindows).toEqual([{ ...MANHA, rhythm: R50 }]);
   });
 
-  it('um número vazio numa sessão não deixa salvar', () => {
-    const d = { ...defaultDraft(), studyWindows: [MANHA, { ...TARDE, rhythm: { pomo: NaN, shortBreak: 10, longBreak: 30 } }] };
+  it('um número vazio numa sessão não deixa salvar — em qualquer dia da semana', () => {
+    const d = { ...defaultDraft(), week: semana([MANHA, { ...TARDE, rhythm: { pomo: NaN, shortBreak: 10, longBreak: 30 } }]) };
     expect(hasMissingNumbers(normalizeConfig(d, '2026-08-01'))).toBe(true);
+    const sabado = semana([MANHA]);
+    sabado[5] = [{ ...MANHA, rhythm: { pomo: NaN, shortBreak: 10, longBreak: 30 } }];
+    expect(hasMissingNumbers(normalizeConfig({ ...defaultDraft(), week: sabado }, '2026-08-01'))).toBe(true);
   });
 });
 

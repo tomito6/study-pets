@@ -6,15 +6,25 @@ import { normalizeHardcoreConfig } from './hardcore';
 import { normalizeSiteBlockConfig, normalizeSites } from './siteBlock';
 import { calcActualEnd, generateBlocks } from './planner';
 import { blockMins, timeToMins } from './time';
-import type { DateKey, PlannerConfig, SiteBlockMode, StudyBlock, StudyEvent, StudyWindow, TimeString, UserConfig } from './types';
+import type { DateKey, PlannerConfig, SiteBlockMode, StudyBlock, StudyEvent, StudyWindow, TimeString, UserConfig, WeekWindows } from './types';
+import { compactWeek, routineWeek } from './weekRoutine';
 
 /** O formulário como o usuário digita — números em string pra permitir campo vazio. */
 export interface ConfigDraft {
-  studyWindows: StudyWindow[];
+  /**
+   * As sessões de cada dia da semana, de segunda a domingo (2026-11-29, a 2A). Sete listas
+   * explícitas: lista vazia = folga. Ao salvar, `normalizeConfig` compacta de volta em
+   * `studyWindows` (o dia mais comum) + `weekWindows` (só os dias que diferem).
+   */
+  week: StudyWindow[][];
   pomo: string;
   shortBreak: string;
   longBreak: string;
   periodEnd: string;
+  /**
+   * Sem chave na tela desde a 2A: é o padrão de sábado e domingo de quem pediu no onboarding
+   * (ver domain/weekRoutine.ts). Passa intacto — o editor da semana já mostra a folga.
+   */
   skipWeekends: boolean;
   dailyStudyMin: string;
   hardcore: boolean;
@@ -28,12 +38,12 @@ export interface ConfigDraft {
 export function draftFromConfig(cfg: UserConfig): ConfigDraft {
   const hc = normalizeHardcoreConfig(cfg.hardcore);
   const sb = normalizeSiteBlockConfig(cfg.siteBlock);
-  const windows =
+  const base =
     Array.isArray(cfg.studyWindows) && cfg.studyWindows.length > 0
-      ? cfg.studyWindows.map((w) => ({ ...w }))
+      ? cfg.studyWindows
       : [{ start: cfg.start || '09:00', end: cfg.end || '18:00' }];
   return {
-    studyWindows: windows,
+    week: routineWeek({ studyWindows: base, skipWeekends: cfg.skipWeekends === true, weekWindows: cfg.weekWindows }),
     pomo: String(cfg.pomo),
     shortBreak: String(cfg.shortBreak),
     longBreak: String(cfg.longBreak),
@@ -109,22 +119,19 @@ export function normalizeConfig(draft: ConfigDraft, periodStart: DateKey | null)
   const pomo = parseInt(draft.pomo, 10);
   const shortBreak = parseInt(draft.shortBreak, 10);
   const longBreak = parseInt(draft.longBreak, 10);
-  // O pomodoro próprio de uma janela (`StudyWindow.rhythm`) só fica guardado quando é diferente
-  // do padrão: igual a ele, a janela volta a seguir o card do Ritmo Pomodoro — e mudar o card
-  // muda junto todas as janelas que não pediram um ritmo seu.
-  // Com uma janela só, o card É o ritmo dela: um ritmo próprio que sobrou de quando havia duas
-  // (a pessoa apagou a outra) mandaria escondido, sem nenhum campo na tela dizendo.
-  const validas = draft.studyWindows.filter(isValidWindow);
-  const studyWindows = validas.map((w) => {
-    if (!w.rhythm) return w;
-    if (validas.length === 1) {
-      const { rhythm: _sozinha, ...janela } = w;
-      return janela;
-    }
-    const { rhythm, ...janela } = w;
-    return rhythm.pomo === pomo && rhythm.shortBreak === shortBreak && rhythm.longBreak === longBreak ? janela : { ...janela, rhythm: { ...rhythm } };
-  });
-  return {
+  // O pomodoro próprio de uma sessão (`StudyWindow.rhythm`) só fica guardado quando é diferente
+  // do padrão: igual a ele, a sessão volta a seguir o card do Ritmo Pomodoro — e mudar o card
+  // muda junto todas as sessões que não pediram um ritmo seu. (Até a 2A, uma sessão sozinha
+  // perdia o ritmo próprio: a linha dele não aparecia. No editor da semana ela aparece sempre —
+  // um sábado curto de uma sessão só precisa ter o ritmo dele.)
+  const dia = (lista: StudyWindow[]): StudyWindow[] =>
+    lista.filter(isValidWindow).map((w) => {
+      const { rhythm, ...janela } = w;
+      if (!rhythm) return janela;
+      return rhythm.pomo === pomo && rhythm.shortBreak === shortBreak && rhythm.longBreak === longBreak ? janela : { ...janela, rhythm: { ...rhythm } };
+    });
+  const { studyWindows, weekWindows } = compactWeek(draft.week.map(dia), draft.skipWeekends);
+  const cfg: UserConfig = {
     ...deriveStartEnd(studyWindows),
     studyWindows,
     pomo,
@@ -141,11 +148,26 @@ export function normalizeConfig(draft: ConfigDraft, periodStart: DateKey | null)
       sites: normalizeSites(draft.siteBlockSites || ''),
     },
   };
+  // Só com dia diferente: o Firestore recusa `undefined`, e sete dias iguais = o documento de antes.
+  if (weekWindows) cfg.weekWindows = weekWindows;
+  return cfg;
 }
 
-export const hasMissingNumbers = (cfg: PlannerConfig): boolean =>
+/** O que impede a semana de ser salva: um dia com sessões e nenhuma válida (ia virar folga calado), ou a semana toda de folga. */
+export type WeekProblem = { kind: 'empty-day'; day: number } | { kind: 'all-rest' };
+
+export function weekProblem(week: StudyWindow[][]): WeekProblem | null {
+  const dia = week.findIndex((l) => l.length > 0 && !l.some(isValidWindow));
+  if (dia >= 0) return { kind: 'empty-day', day: dia };
+  if (!week.some((l) => l.some(isValidWindow))) return { kind: 'all-rest' };
+  return null;
+}
+
+export const hasMissingNumbers = (cfg: PlannerConfig & { weekWindows?: WeekWindows }): boolean =>
   [cfg.pomo, cfg.shortBreak, cfg.longBreak].some((n) => Number.isNaN(n)) ||
-  (cfg.studyWindows ?? []).some((w) => !!w.rhythm && [w.rhythm.pomo, w.rhythm.shortBreak, w.rhythm.longBreak].some((n) => !Number.isInteger(n) || n < 1));
+  [...(cfg.studyWindows ?? []), ...Object.values(cfg.weekWindows ?? {}).flat()].some(
+    (w) => !!w.rhythm && [w.rhythm.pomo, w.rhythm.shortBreak, w.rhythm.longBreak].some((n) => !Number.isInteger(n) || n < 1),
+  );
 
 export type ConfigSummary =
   | { kind: 'warn'; reason: 'incomplete' | 'no-windows' | 'no-blocks' }

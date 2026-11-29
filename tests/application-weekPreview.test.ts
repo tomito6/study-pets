@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { previewDayPlan, setDayMode, setDayWindows } from '../src/application/dayWindows';
-import { clearBlockCache, rebuildWeeks } from '../src/application/plan';
+import { allDays, blocksForDay, clearBlockCache, isBonusDayKey, rebuildWeeks, restKindOf } from '../src/application/plan';
 import { weekPreview, weekPreviewValid } from '../src/application/weekPreview';
 import { mealSeries } from '../src/domain/eventPresets';
 import { emptyPersistedState } from '../src/domain/persistence';
@@ -83,11 +83,60 @@ describe('weekPreview — esta semana', () => {
   });
 });
 
+describe('weekPreview — a semana editável', () => {
+  const sabado = [{ start: '10:00', end: '12:00', rhythm: { pomo: 50, shortBreak: 10, longBreak: 20 } }];
+
+  it('cada dia com as sessões dele: a quarta de folga, o sábado curto no pomodoro dele', () => {
+    const dias = weekPreview('rotina', { ...state.config, skipWeekends: true, weekWindows: { wed: [], sat: sabado } }, AGORA);
+    expect(dias[2]!.rest).toBe('weekend');
+    expect(dias[2]!.blocks).toEqual([]);
+    expect(dias[5]!.rest).toBeNull();
+    expect(dias[5]!.blocks[0]).toMatchObject({ time: '10:00', endTime: '10:50' });
+    expect(dias[6]!.rest).toBe('weekend'); // domingo segue pausado
+    expect(dias[0]!.blocks[0]!.time).toBe('09:00');
+  });
+
+  it('esta semana também: a folga nova vale de hoje sem fato, e o dia que conta deixa de contar', () => {
+    state.config = { ...state.config, weekWindows: { thu: [] } };
+    clearBlockCache();
+    const dias = weekPreview('semana', state.config, AGORA);
+    expect(dias[3]!.rest).toBe('weekend');
+    expect(dias[3]!.blocks).toEqual([]);
+    expect(restKindOf(QUINTA)).toBe('weekend');
+    expect(allDays().some((d) => d.key === QUINTA)).toBe(false);
+  });
+
+  it('a folga de uma versão nova não faz descanso das quartas de antes', () => {
+    state.configHistory = [{ until: '2026-08-31', studyWindows: state.config.studyWindows, pomo: 25, shortBreak: 5, longBreak: 20 }];
+    state.config = { ...state.config, weekWindows: { mon: [] } };
+    clearBlockCache();
+    expect(restKindOf('2026-08-31')).toBeNull(); // a segunda de antes estudava
+    expect(blocksForDay('2026-08-31').length).toBeGreaterThan(0);
+    expect(restKindOf('2026-09-07')).toBe('weekend');
+    expect(blocksForDay('2026-09-07')).toEqual([]);
+  });
+
+  it('janela do dia numa folga da rotina é dia bônus, como num sábado pausado', () => {
+    state.config = { ...state.config, weekWindows: { thu: [] } };
+    state.windowOverrides[QUINTA] = { studyWindows: [{ start: '14:00', end: '16:00' }] };
+    clearBlockCache();
+    expect(restKindOf(QUINTA)).toBeNull();
+    expect(isBonusDayKey(QUINTA)).toBe(true);
+  });
+});
+
 describe('weekPreviewValid', () => {
   it('campo vazio ou nenhuma janela válida = ainda não dá pra gerar', () => {
     expect(weekPreviewValid(state.config)).toBe(true);
     expect(weekPreviewValid({ ...state.config, pomo: Number.NaN })).toBe(false);
     expect(weekPreviewValid({ ...state.config, studyWindows: [{ start: '18:00', end: '09:00' }] })).toBe(false);
+  });
+
+  it('basta um dia da semana com sessão; ritmo vazio em qualquer dia impede', () => {
+    const tudoFolga = { mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] };
+    expect(weekPreviewValid({ ...state.config, weekWindows: { ...tudoFolga, sat: [{ start: '10:00', end: '12:00' }] } })).toBe(true);
+    expect(weekPreviewValid({ ...state.config, weekWindows: tudoFolga })).toBe(false);
+    expect(weekPreviewValid({ ...state.config, weekWindows: { sat: [{ start: '10:00', end: '12:00', rhythm: { pomo: Number.NaN, shortBreak: 5, longBreak: 20 } }] } })).toBe(false);
   });
 });
 

@@ -28,12 +28,14 @@ export function rhythmError(draft: ConfigDraft): string | undefined {
     const value = Number(draft[key]);
     if (!Number.isInteger(value) || value < min || value > max) return label + ' deve ficar entre ' + min + ' e ' + max + ' min.';
   }
-  // O pomodoro próprio de uma sessão segue as mesmas faixas do card.
-  for (const w of draft.studyWindows) {
-    if (!w.rhythm) continue;
-    for (const { key, min, max, label } of fields) {
-      const value = w.rhythm[key];
-      if (!Number.isInteger(value) || value < min || value > max) return `${label} da sessão das ${w.start} deve ficar entre ${min} e ${max} min.`;
+  // O pomodoro próprio de uma sessão segue as mesmas faixas do card — em qualquer dia da semana.
+  for (const [d, dia] of draft.week.entries()) {
+    for (const w of dia) {
+      if (!w.rhythm) continue;
+      for (const { key, min, max, label } of fields) {
+        const value = w.rhythm[key];
+        if (!Number.isInteger(value) || value < min || value > max) return `${label} da sessão de ${strings.settings.week.daysShort[d]} às ${w.start} deve ficar entre ${min} e ${max} min.`;
+      }
     }
   }
 }
