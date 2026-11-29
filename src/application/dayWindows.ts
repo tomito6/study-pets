@@ -19,13 +19,14 @@ import { isChecked, isDayClosed } from '../domain/checks';
 import { configForDay, restDayKind, routineAfter, stopDayAt, validateDayWindows, windowsForDay } from '../domain/dayWindows';
 import type { DayWindowsOverride, RestKind } from '../domain/dayWindows';
 import { rhythmOf } from '../domain/configHistory';
-import { isValidRhythm, rhythmChangeFrom, sameRhythm, wholeDayRhythm, withDayRhythm } from '../domain/dayRhythm';
+import { isValidRhythm, rhythmChangeFrom, sameRhythm, wholeDayRhythm, windowRhythmAt, withDayRhythm } from '../domain/dayRhythm';
 import type { DayRhythmEntry } from '../domain/dayRhythm';
 import { modeForDay } from '../domain/dayMode';
 import { blockagesOnly } from '../domain/planner';
 import { isValidWindow } from '../domain/settings';
 import type { DayMode } from '../domain/dayMode';
-import { dk, isWeekendKey, minsToTime, timeToMins } from '../domain/time';
+import { dk, minsToTime, timeToMins } from '../domain/time';
+import { weekdayIndex } from '../domain/weekRoutine';
 import type { DateKey, LiveRhythm, StudyBlock, StudyWindow } from '../domain/types';
 import { derived, notify, state } from '../store/store';
 import { rescheduleEndOfDayPrompt } from './dayEnd';
@@ -42,6 +43,7 @@ import {
   restKindOf,
   rhythmAtDay,
   routineConfigAt,
+  routineRestOn,
 } from './plan';
 import { scheduleSave } from './save';
 
@@ -60,7 +62,7 @@ export const dayWindowsOverride = (dateKey: DateKey): DayWindowsOverride | null 
 
 /** As janelas que valem pro dia: as editadas; nenhuma no fim de semana pausado; senão as da rotina — a que valia NAQUELE dia. */
 export const effectiveWindows = (dateKey: DateKey): StudyWindow[] =>
-  windowsForDay(configAtDay(dateKey), dayWindowsOverride(dateKey), isWeekendKey(dateKey));
+  windowsForDay(configAtDay(dateKey), dayWindowsOverride(dateKey), weekdayIndex(dateKey));
 
 /** Por que o dia está sem blocos (fim de semana pausado / dia livre), ou null. */
 export const restKindKey = (dateKey: DateKey): RestKind | null => restKindOf(dateKey);
@@ -82,25 +84,42 @@ export function previewDayPlan(
   rhythm: LiveRhythm | null = null,
   now: Date = new Date(),
   mode: DayMode = dayModeOf(dateKey),
+  rhythms: (LiveRhythm | null)[] | null = null,
 ): StudyBlock[] {
   if (mode === 'live') {
     if (dayModeOf(dateKey) === 'live') return blocksForDay(dateKey);
     // Indo pro ao vivo: fica o que já foi vivido (a manhã marcada vira corrida) e os compromissos.
     const ov = overrideForMode(dateKey, 'live', now);
-    const rest = restDayKind({ skipWeekends: state.config.skipWeekends === true, isWeekend: isWeekendKey(dateKey), override: ov });
+    const rest = restDayKind({ routineRest: routineRestOn(dateKey), override: ov });
     if (rest !== null) return [];
     const events = getEventsForDate(dateKey);
     if (!ov) return blockagesOnly(events);
     return generateBlocks(configForDay(configAtDay(dateKey), ov), events, state.pauses?.[dateKey] ?? []);
   }
-  const studyWindows = draft.filter(isValidWindow);
-  if (studyWindows.length === 0) return [];
+  const validas = draft.map((w, i) => ({ w, i })).filter(({ w }) => isValidWindow(w));
+  if (validas.length === 0) return [];
+  const studyWindows = validas.map(({ w }) => w);
+  const events = getEventsForDate(dateKey);
+  const pauses = state.pauses?.[dateKey] ?? [];
+  // Com sessões de ritmos diferentes, a conta do salvar por sessão (`sessionsWrite`), sem escrever.
+  const pedido = { rhythm, rhythms: rhythms ? validas.map(({ i }) => rhythms[i] ?? null) : undefined };
+  const rows = resolveRows(dateKey, studyWindows, pedido, now);
+  if (needsSessions(dateKey, studyWindows, rows, now)) {
+    const novo = sessionsWrite(dateKey, studyWindows, rows, now);
+    const cfg = withDayRhythm(routineConfigAt(dateKey), novo.entries);
+    return generateBlocks(novo.override ? configForDay(cfg, { studyWindows: novo.override }) : cfg, events, pauses);
+  }
+  let umRitmo = rhythm;
+  if (rhythms) {
+    const atuais = sessionRhythms(dateKey, studyWindows, now);
+    umRitmo = rows.find((_, i) => !atuais[i]!.locked) ?? null;
+  }
   // O ritmo do rascunho entra do mesmo jeito que entraria ao salvar (`nextDayRhythm`): o dia
   // inteiro se ele ainda não começou, do próximo bloco em diante se já começou.
   const base =
-    rhythm && isValidRhythm(rhythm) ? withDayRhythm(routineConfigAt(dateKey), nextDayRhythm(dateKey, rhythm, now).entries) : configAtDay(dateKey);
+    umRitmo && isValidRhythm(umRitmo) ? withDayRhythm(routineConfigAt(dateKey), nextDayRhythm(dateKey, umRitmo, now).entries) : configAtDay(dateKey);
   const cfg = configForDay(base, { studyWindows });
-  return generateBlocks(cfg, getEventsForDate(dateKey), state.pauses?.[dateKey] ?? []);
+  return generateBlocks(cfg, events, pauses);
 }
 export const isRestDayKey = (dateKey: DateKey): boolean => restKindOf(dateKey) !== null;
 
@@ -198,7 +217,7 @@ export function setDayMode(dateKey: DateKey, mode: DayMode, now: Date = new Date
  */
 export function windowsInMode(dateKey: DateKey, mode: DayMode, now: Date = new Date()): StudyWindow[] {
   if (dayModeOf(dateKey) === mode) return effectiveWindows(dateKey);
-  return windowsForDay(configAtDay(dateKey), overrideForMode(dateKey, mode, now) ?? null, isWeekendKey(dateKey));
+  return windowsForDay(configAtDay(dateKey), overrideForMode(dateKey, mode, now) ?? null, weekdayIndex(dateKey));
 }
 
 /**
@@ -227,10 +246,16 @@ export function setDayWindows(dateKey: DateKey, windows: StudyWindow[], now: Dat
   const v = validateDayWindows(windows);
   if (!v.ok) return v;
   const before = blocksForDay(dateKey);
-  state.windowOverrides[dateKey] = { studyWindows: windows.map((w) => ({ start: w.start, end: w.end })) };
+  state.windowOverrides[dateKey] = { studyWindows: windows.map(plainWindow) };
   commit(dateKey, before, now);
   return { ok: true };
 }
+
+/** A janela como o dia a guarda: horário e, se tiver, o ritmo próprio da sessão. */
+const plainWindow = (w: StudyWindow): StudyWindow =>
+  w.rhythm ? { start: w.start, end: w.end, rhythm: onlyRhythm(w.rhythm) } : { start: w.start, end: w.end };
+
+const onlyRhythm = (r: LiveRhythm): LiveRhythm => ({ pomo: r.pomo, shortBreak: r.shortBreak, longBreak: r.longBreak });
 
 // ---------------------------------------------------------------- o ritmo só do dia
 
@@ -284,10 +309,153 @@ function writeDayRhythm(dateKey: DateKey, entries: DayRhythmEntry[] | null): voi
   else delete state.dayRhythms[dateKey];
 }
 
+// ---------------------------------------------------------------- o ritmo de cada sessão
+//
+// Cada sessão (janela) pode ter o pomodoro dela (2026-11-29, pedido do Tomi: "sessões com
+// tipos de pomodoro diferentes" num mesmo dia — ver `StudyWindow.rhythm`). No modal, com duas
+// sessões ou mais, cada uma ganha os três números. A régua é a mesma do ritmo do dia: num dia
+// que ainda não começou, o ritmo de uma sessão vale ela inteira; em hoje com algo vivido, a
+// sessão que já acabou fica como foi (trancada), a que está rolando muda do próximo bloco em
+// diante, e as que vêm depois mudam inteiras. O que já aconteceu nunca é reescrito.
+
+/** Uma sessão no modal: o ritmo com que ela roda e se ainda dá pra mudar. */
+export interface SessionRhythm {
+  rhythm: LiveRhythm;
+  /** Já é fato: uma corrida, ou (hoje) uma sessão que já acabou. */
+  locked: boolean;
+}
+
+const minsOf = (w: StudyWindow): [number, number] => [timeToMins(w.start), timeToMins(w.end)];
+
+/** Hoje com algo já vivido: o minuto a partir do qual uma mudança vale. Num dia sem nada vivido, `null`. */
+function factsCut(dateKey: DateKey, now: Date): number | null {
+  return dateKey === dk(now) && dayHasFacts(dateKey) ? rhythmCut(dateKey, now) : null;
+}
+
+/**
+ * O ritmo que o plano de AGORA tem num minuto do dia: a sessão vigente que contém o minuto
+ * manda; fora de qualquer uma (a pessoa mexeu no horário), o que `fallback` teria.
+ */
+function rhythmLivedAt(dateKey: DateKey, minute: number, fallback: StudyWindow, entries = state.dayRhythms?.[dateKey] ?? null): LiveRhythm {
+  const vigente =
+    effectiveWindows(dateKey).find((v) => timeToMins(v.start) <= minute && minute < timeToMins(v.end)) ?? fallback;
+  return windowRhythmAt(vigente, routineRhythmOf(dateKey), entries, minute);
+}
+
+/** O ritmo de cada sessão de `windows` como o dia está agora — o que o modal mostra antes de alguém mexer. */
+export function sessionRhythms(dateKey: DateKey, windows: StudyWindow[], now: Date = new Date()): SessionRhythm[] {
+  const corte = factsCut(dateKey, now);
+  const rotina = routineRhythmOf(dateKey);
+  const entries = state.dayRhythms?.[dateKey] ?? null;
+  return windows.map((w) => {
+    const [ini, fim] = minsOf(w);
+    if (corte === null || !(ini < corte)) return { rhythm: windowRhythmAt(w, rotina, entries, ini), locked: !!w.live };
+    return { rhythm: rhythmLivedAt(dateKey, Math.min(corte, fim - 1), w), locked: !!w.live || fim <= corte };
+  });
+}
+
+/** O pedido do modal, um ritmo por sessão: o que a pessoa digitou, ou o que a sessão já tem. Sessão trancada fica como está. */
+function resolveRows(dateKey: DateKey, windows: StudyWindow[], draft: Pick<DayStructureDraft, 'rhythm' | 'rhythms'>, now: Date): LiveRhythm[] {
+  const atuais = sessionRhythms(dateKey, windows, now);
+  return windows.map((_, i) => {
+    const atual = atuais[i]!;
+    if (atual.locked) return atual.rhythm;
+    const pedido = draft.rhythms ? draft.rhythms[i] : draft.rhythm;
+    return pedido && isValidRhythm(pedido) ? onlyRhythm(pedido) : atual.rhythm;
+  });
+}
+
+/**
+ * Precisa do caminho por sessão? Só quando alguma sessão tem (ou vai ter) ritmo próprio. Com
+ * um ritmo só pro dia todo, o caminho de sempre (`dayRhythms`) continua valendo — e é ele que
+ * o modo ao vivo e o "▶ Estudar agora" leem.
+ */
+function needsSessions(dateKey: DateKey, windows: StudyWindow[], rows: LiveRhythm[], now: Date): boolean {
+  if (windows.some((w) => !w.live && w.rhythm)) return true;
+  if (effectiveWindows(dateKey).some((w) => !w.live && w.rhythm)) return true;
+  const atuais = sessionRhythms(dateKey, windows, now);
+  const livres = rows.filter((_, i) => !atuais[i]!.locked);
+  return livres.some((r) => !sameRhythm(r, livres[0]!));
+}
+
+const copyWindow = (w: StudyWindow): StudyWindow => ({
+  start: w.start,
+  end: w.end,
+  ...(w.live ? { live: { ...w.live } } : {}),
+  ...(w.rhythm ? { rhythm: onlyRhythm(w.rhythm) } : {}),
+});
+
+/**
+ * As janelas e as trocas do dia que o pedido por sessão deixa — sem escrever nada (a prévia e o
+ * salvar usam a mesma conta).
+ *
+ * Num dia que não começou: cada sessão leva o ritmo pedido (só quando difere do da rotina — o
+ * resto segue a rotina) e o ritmo do dia some, porque agora cada sessão diz o dela.
+ *
+ * Em hoje com algo vivido, toda sessão ganha um ritmo explícito, que é o que a isola das outras
+ * (`StudyWindow.rhythm`: uma sessão com ritmo próprio só ouve as trocas feitas dentro dela). A
+ * que já acabou fica com o ritmo com que COMEÇOU — as trocas que ela ouviu no meio continuam na
+ * lista e continuam valendo pra ela —, a que está rolando também, mais uma troca no corte se a
+ * pessoa mudou o ritmo dela, e as que vêm depois levam o ritmo pedido inteiro.
+ */
+function sessionsOutcome(dateKey: DateKey, windows: StudyWindow[], rows: LiveRhythm[], now: Date): { windows: StudyWindow[]; entries: DayRhythmEntry[] | null } {
+  const rotina = routineRhythmOf(dateKey);
+  const corte = factsCut(dateKey, now);
+  if (corte === null) {
+    return {
+      windows: windows.map((w, i) => {
+        if (w.live) return copyWindow(w);
+        const r = rows[i]!;
+        return sameRhythm(r, rotina) ? { start: w.start, end: w.end } : { start: w.start, end: w.end, rhythm: onlyRhythm(r) };
+      }),
+      entries: null,
+    };
+  }
+  // As trocas de depois do corte nunca chegaram a valer pra bloco nenhum (o mesmo que `rhythmChangeFrom` faz).
+  let entries: DayRhythmEntry[] = (state.dayRhythms?.[dateKey] ?? []).filter((e) => !e.from || timeToMins(e.from) < corte);
+  const out = windows.map((w, i) => {
+    if (w.live) return copyWindow(w);
+    const [ini, fim] = minsOf(w);
+    const r = rows[i]!;
+    if (ini >= corte) return { start: w.start, end: w.end, rhythm: onlyRhythm(r) };
+    const base = rhythmLivedAt(dateKey, ini, w);
+    const janela: StudyWindow = { start: w.start, end: w.end, rhythm: base };
+    if (fim > corte && !sameRhythm(r, windowRhythmAt(janela, rotina, entries, corte))) {
+      entries = rhythmChangeFrom(entries, minsToTime(corte), r);
+    }
+    return janela;
+  });
+  return { windows: out, entries: entries.length > 0 ? entries : null };
+}
+
+const sessionKey = (ws: StudyWindow[] | null, rotina: LiveRhythm): string =>
+  ws === null
+    ? 'null'
+    : JSON.stringify(
+        ws.map((w) => [w.start, w.end, w.live ? [w.live.pomo, w.live.shortBreak, w.live.longBreak, !!w.live.whole] : null, w.live ? null : rhythmKey(w.rhythm ?? rotina)]),
+      );
+const rhythmKey = (r: LiveRhythm): string => `${r.pomo}·${r.shortBreak}·${r.longBreak}`;
+const entriesKey = (e: DayRhythmEntry[] | null | undefined): string =>
+  JSON.stringify((e ?? []).map((x) => [x.from ?? null, rhythmKey(x)]));
+
+/** O que o caminho por sessão escreveria no dia: o override (ou `null` = o dia volta a ser só a rotina) e as trocas. */
+function sessionsWrite(dateKey: DateKey, windows: StudyWindow[], rows: LiveRhythm[], now: Date): { override: StudyWindow[] | null; entries: DayRhythmEntry[] | null } {
+  const out = sessionsOutcome(dateKey, windows, rows, now);
+  const rotina = routineRhythmOf(dateKey);
+  const daRotina = windowsForDay(configAtDay(dateKey), null, weekdayIndex(dateKey));
+  const igualARotina = out.entries === null && daRotina.length > 0 && sessionKey(out.windows, rotina) === sessionKey(daRotina, rotina);
+  return { override: igualARotina ? null : out.windows, entries: out.entries };
+}
+
 export interface DayStructureDraft {
   windows: StudyWindow[];
   /** `null` = o modal não mexeu no ritmo. */
   rhythm: LiveRhythm | null;
+  /**
+   * O ritmo de cada sessão, alinhado com `windows` (`null` = a pessoa não mexeu naquela). É o que o
+   * modal manda com duas sessões ou mais; ausente = um ritmo só, o `rhythm`.
+   */
+  rhythms?: (LiveRhythm | null)[];
   /** O modo escolhido no modal; ausente = o dia fica no modo em que está. */
   mode?: DayMode;
 }
@@ -324,7 +492,19 @@ export function saveDayStructure(dateKey: DateKey, draft: DayStructureDraft, now
     if (!v.ok) return v;
   }
   if (draft.rhythm && !isValidRhythm(draft.rhythm)) return { ok: false, reason: 'invalid-rhythm' };
-  const ritmo = draft.rhythm ? nextDayRhythm(dateKey, draft.rhythm, now) : null;
+  if (draft.rhythms?.some((r) => r && !isValidRhythm(r))) return { ok: false, reason: 'invalid-rhythm' };
+
+  let umRitmo = draft.rhythm;
+  if (modo === 'rotina') {
+    const rows = resolveRows(dateKey, draft.windows, draft, now);
+    if (needsSessions(dateKey, draft.windows, rows, now)) return saveSessions(dateKey, draft.windows, rows, modoMudou, janelasMudaram, now);
+    // Um ritmo só pro dia todo: o caminho de sempre, com o ritmo das sessões que ainda dá pra mudar.
+    if (draft.rhythms) {
+      const livres = rows.filter((_, i) => !sessionRhythms(dateKey, draft.windows, now)[i]!.locked);
+      umRitmo = livres[0] ?? null;
+    }
+  }
+  const ritmo = umRitmo ? nextDayRhythm(dateKey, umRitmo, now) : null;
   const ritmoMudou = !!ritmo && ritmo.applies !== 'unchanged';
   if (!modoMudou && !janelasMudaram && !ritmoMudou) return { ok: true, windows: false, rhythm: 'unchanged', mode: false };
 
@@ -332,10 +512,37 @@ export function saveDayStructure(dateKey: DateKey, draft: DayStructureDraft, now
   // O modo vem ANTES do ritmo: indo pro ao vivo com a manhã marcada, ela vira corrida
   // carimbada com o ritmo em que foi vivida — o de antes desta escrita.
   if (modoMudou) applyDayMode(dateKey, modo, now);
-  if (janelasMudaram) state.windowOverrides[dateKey] = { studyWindows: draft.windows.map((w) => ({ start: w.start, end: w.end })) };
+  if (janelasMudaram) state.windowOverrides[dateKey] = { studyWindows: draft.windows.map(plainWindow) };
   if (ritmo && ritmoMudou) writeDayRhythm(dateKey, ritmo.entries);
   commit(dateKey, before, now);
   return { ok: true, windows: janelasMudaram, rhythm: ritmo ? ritmo.applies : 'unchanged', mode: modoMudou };
+}
+
+/** O Salvar quando alguma sessão tem ritmo próprio: janelas e trocas numa escrita, pela conta de `sessionsOutcome`. */
+function saveSessions(
+  dateKey: DateKey,
+  windows: StudyWindow[],
+  rows: LiveRhythm[],
+  modoMudou: boolean,
+  janelasMudaram: boolean,
+  now: Date,
+): DayStructureResult {
+  const rotina = routineRhythmOf(dateKey);
+  const atuais = sessionRhythms(dateKey, windows, now);
+  const ritmoMudou = rows.some((r, i) => !atuais[i]!.locked && !sameRhythm(r, atuais[i]!.rhythm));
+  const applies: RhythmApplies = !ritmoMudou ? 'unchanged' : factsCut(dateKey, now) === null ? 'whole-day' : 'from-now';
+  const before = blocksForDay(dateKey);
+  if (modoMudou) applyDayMode(dateKey, 'rotina', now);
+  const novo = sessionsWrite(dateKey, windows, rows, now);
+  const mudou =
+    sessionKey(novo.override, rotina) !== sessionKey(state.windowOverrides[dateKey]?.studyWindows ?? null, rotina) ||
+    entriesKey(novo.entries) !== entriesKey(state.dayRhythms?.[dateKey]);
+  if (!modoMudou && !mudou) return { ok: true, windows: false, rhythm: 'unchanged', mode: false };
+  if (novo.override) state.windowOverrides[dateKey] = { studyWindows: novo.override };
+  else delete state.windowOverrides[dateKey];
+  writeDayRhythm(dateKey, novo.entries);
+  commit(dateKey, before, now);
+  return { ok: true, windows: janelasMudaram, rhythm: applies, mode: modoMudou };
 }
 
 /** Só o ritmo deste dia (o modal salva pelo `saveDayStructure`; isto é o mesmo caminho, sem as janelas). */
@@ -392,9 +599,30 @@ export function clearDayWindows(dateKey: DateKey, now: Date = new Date()): DayWi
   const temRitmo = (state.dayRhythms?.[dateKey]?.length ?? 0) > 0;
   if (!atual && !temRitmo) return { ok: true };
   const before = blocksForDay(dateKey);
+  const corridas = atual ? atual.studyWindows.filter((w) => w.live) : [];
+  // Hoje já vivido, com alguma sessão de ritmo próprio no meio: a volta é por sessão. A que já
+  // acabou fica com o ritmo dela, a que está rolando muda do próximo bloco em diante, e o resto
+  // volta pros horários e ritmos da rotina.
+  const corte = factsCut(dateKey, now);
+  const daRotina = configAtDay(dateKey).studyWindows;
+  const temSessao = (atual?.studyWindows ?? []).some((w) => !w.live && w.rhythm) || daRotina.some((w) => w.rhythm);
+  if (corte !== null && temSessao) {
+    const alvo = corridas.length > 0 ? routineAfter(corridas, daRotina, now) : { ok: true as const, windows: daRotina };
+    const janelas = alvo.ok ? alvo.windows : corridas;
+    const rotina = routineRhythmOf(dateKey);
+    const rows = janelas.map((w) => (w.live ? w.live : w.rhythm ?? rotina));
+    const novo = sessionsOutcome(dateKey, janelas, rows, now);
+    state.windowOverrides[dateKey] = { studyWindows: novo.windows };
+    // Sem sessão rolando no corte, uma troca pro ritmo da rotina devolve o "de agora em diante"
+    // do dia (o modo ao vivo e o "Estudar agora" leem esse) sem tocar em sessão nenhuma.
+    const rolando = novo.windows.some((w) => !w.live && timeToMins(w.start) < corte && corte < timeToMins(w.end));
+    const entries = rolando || !novo.entries ? novo.entries : rhythmChangeFrom(novo.entries, minsToTime(corte), rotina);
+    writeDayRhythm(dateKey, entries && entries.some((e) => e.from || !sameRhythm(e, rotina)) ? entries : null);
+    commit(dateKey, before, now);
+    return { ok: true };
+  }
   // A conta do ritmo vem ANTES de mexer nas janelas: é ela que pergunta se o dia já tem fato.
   const ritmo = temRitmo ? nextDayRhythm(dateKey, routineRhythmOf(dateKey), now) : null;
-  const corridas = atual ? atual.studyWindows.filter((w) => w.live) : [];
   if (corridas.length > 0 && dateKey === dk(now)) {
     const r = routineAfter(corridas, configAtDay(dateKey).studyWindows, now);
     if (r.ok) state.windowOverrides[dateKey] = { studyWindows: r.windows };

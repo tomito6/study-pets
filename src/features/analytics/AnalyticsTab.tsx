@@ -3,7 +3,7 @@
 // Semana / Geral / Recordes). Mesmos ids/classes do markup antigo.
 
 import { useState } from 'react';
-import { calcStreaksNow, computeStatsNow } from '../../application/plan';
+import { calcStreaksNow, computeStatsNow, restKindOf } from '../../application/plan';
 import {
   HEAT_COLORS,
   adherence,
@@ -16,11 +16,10 @@ import {
   sparkline,
 } from '../../domain/analytics';
 import type { Adherence, GoalWeek } from '../../domain/analytics';
-import { restDayKind } from '../../domain/dayWindows';
 import { getLevel, getLevelPct } from '../../domain/progression';
 import { formatCompact } from '../../domain/settings';
 import type { Stats } from '../../domain/stats';
-import { dk, isWeekendKey } from '../../domain/time';
+import { dk } from '../../domain/time';
 import { strings } from '../../shared/strings';
 import { useAppState } from '../../store/store';
 
@@ -104,7 +103,7 @@ function GoalWeekCard({ goal, min, headlineId, dotsId, highlightToday }: { goal:
 }
 
 export function AnalyticsTab() {
-  const { tab, config, windowOverrides } = useAppState((s) => ({ tab: s.uiTab, config: s.config, windowOverrides: s.windowOverrides }));
+  const { tab, config } = useAppState((s) => ({ tab: s.uiTab, config: s.config }));
   const [view, setView] = useState<View>('hoje');
   const visible = tab === 'analise';
 
@@ -113,10 +112,9 @@ export function AnalyticsTab() {
   const todayKey = dk(now);
   const weekKeys = currentWeekKeys(now);
   const allKeys = Object.keys(stats.dayStudyPlanned).filter((k) => k <= todayKey);
-  const skip = config.skipWeekends === true;
   const min = config.dailyStudyMin || 60;
-  // Fim de semana pausado e dia declarado livre são neutros; um sábado com janelas abertas é dia normal.
-  const restKind = (key: string) => restDayKind({ skipWeekends: skip, isWeekend: isWeekendKey(key), override: windowOverrides[key] });
+  // Folga da rotina e dia declarado livre são neutros; uma folga com janelas abertas é dia normal.
+  const restKind = restKindOf;
   const startedAt = config.periodStart ?? null;
   const goal = goalWeek(stats, { now, restKind, startedAt });
   const adhOpts = { now, dailyGoal: min, restKind, startedAt };

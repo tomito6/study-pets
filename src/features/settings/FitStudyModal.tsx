@@ -1,6 +1,10 @@
 // Wizard "Encaixar estudo": o usuário diz os ideais e a flexibilidade; mostramos
 // as 3 combinações que mais enchem o dia visível. "Aplicar" só preenche o
 // formulário — o usuário confirma com Salvar, como no fluxo normal.
+//
+// Com `session`, o encaixe é o do pomodoro de UMA sessão (o 🎯 da linha dela, 2026-11-29):
+// os ideais partem do ritmo dela, a simulação mede só o horário dela, e "Aplicar" preenche
+// os três números dela em vez dos do card.
 
 import { useEffect, useState } from 'react';
 import { dayWindowsOverride } from '../../application/dayWindows';
@@ -8,7 +12,7 @@ import { currentDayKey, getEventsForDate } from '../../application/plan';
 import { fitStudySuggestions, formatCompact } from '../../domain/settings';
 import type { FitSuggestion } from '../../domain/settings';
 import { minsToTime } from '../../domain/time';
-import type { PlannerConfig } from '../../domain/types';
+import type { DateKey, LiveRhythm, PlannerConfig, TimeString } from '../../domain/types';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 import { state } from '../../store/store';
@@ -22,9 +26,16 @@ interface Props {
   cfgBase: PlannerConfig;
   onApply: (pomo: number, short: number, long: number) => void;
   onClose: () => void;
+  /** A sessão cujo pomodoro se encaixa, com o ritmo que ela tem agora. Ausente = o card. */
+  session?: { start: TimeString; end: TimeString; rhythm: LiveRhythm };
+  /**
+   * A data cujos eventos entram na simulação: a do dia da semana aberto nas Configurações
+   * (`cfgBase` já é a rotina daquele dia). Ausente = o dia visível no Plano, com as janelas dele.
+   */
+  dayKey?: DateKey;
 }
 
-export function FitStudyModal({ open, cfgBase, onApply, onClose }: Props) {
+export function FitStudyModal({ open, cfgBase, onApply, onClose, session, dayKey }: Props) {
   const [pomo, setPomo] = useState('25');
   const [short, setShort] = useState('5');
   const [long, setLong] = useState('20');
@@ -33,9 +44,10 @@ export function FitStudyModal({ open, cfgBase, onApply, onClose }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    setPomo(String(state.config.pomo || 25));
-    setShort(String(state.config.shortBreak || 5));
-    setLong(String(state.config.longBreak || 20));
+    const de = session?.rhythm ?? { pomo: state.config.pomo, shortBreak: state.config.shortBreak, longBreak: state.config.longBreak };
+    setPomo(String(de.pomo || 25));
+    setShort(String(de.shortBreak || 5));
+    setLong(String(de.longBreak || 20));
     setFlex(10);
     setTop(null);
   }, [open]);
@@ -47,9 +59,16 @@ export function FitStudyModal({ open, cfgBase, onApply, onClose }: Props) {
       long: parseInt(long, 10) || 20,
       flex,
     };
-    const key = currentDayKey();
-    // O dia visível pode ter janelas só dele: a simulação usa as que valem pra ele.
-    const ov = dayWindowsOverride(key);
+    const key = dayKey ?? currentDayKey();
+    if (session) {
+      // A sessão é uma janela da rotina: as janelas só do dia visível não entram aqui.
+      const i = (cfgBase.studyWindows ?? []).findIndex((w) => w.start === session.start && w.end === session.end);
+      setTop(i < 0 ? [] : fitStudySuggestions(cfgBase, getEventsForDate(key), ideal, i));
+      return;
+    }
+    // O dia visível pode ter janelas só dele: a simulação usa as que valem pra ele. (Com
+    // `dayKey`, a simulação é da rotina daquele dia da semana — sem janela editada.)
+    const ov = dayKey ? null : dayWindowsOverride(key);
     const cfg = ov && ov.studyWindows.length > 0 ? { ...cfgBase, studyWindows: ov.studyWindows } : cfgBase;
     setTop(fitStudySuggestions(cfg, getEventsForDate(key), ideal));
   };
@@ -61,7 +80,7 @@ export function FitStudyModal({ open, cfgBase, onApply, onClose }: Props) {
   };
 
   return (
-    <Modal id="fit-study-panel" open={open} title={t.title} onClose={onClose}>
+    <Modal id="fit-study-panel" open={open} title={session ? t.titleSession(session.start, session.end) : t.title} onClose={onClose}>
       <div style={{ background: 'var(--bg3)', borderRadius: 'var(--radius-sm)', padding: '10px 12px', marginBottom: 16, fontSize: 12, color: 'var(--muted)', lineHeight: 1.6 }}>
         {t.intro}
       </div>

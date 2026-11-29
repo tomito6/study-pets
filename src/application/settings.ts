@@ -4,7 +4,7 @@ import { takeSafetyNet } from './backup';
 import { DEFAULT_CFG } from '../domain/config';
 import { recordConfigChange } from '../domain/configHistory';
 import { emptyPets } from '../domain/persistence';
-import { hasMissingNumbers, normalizeConfig } from '../domain/settings';
+import { hasMissingNumbers, normalizeConfig, weekProblem } from '../domain/settings';
 import type { ConfigDraft } from '../domain/settings';
 import { dk } from '../domain/time';
 import { showToast } from '../shared/toast';
@@ -19,7 +19,7 @@ import { scheduleSave } from './save';
 
 /** O que a mudança faz com o plano: nada (só campos fora do gerador), vale de hoje, ou só de amanhã (hoje já tem fato). */
 export type PlanChange = 'unchanged' | 'from-today' | 'from-tomorrow';
-export type SaveSettingsResult = { ok: true; plan: PlanChange } | { ok: false; reason: 'incomplete' };
+export type SaveSettingsResult = { ok: true; plan: PlanChange } | { ok: false; reason: 'incomplete' | 'empty-day' | 'all-rest' };
 
 /**
  * Salva a rotina. `periodStart` é fixo por sessão: vem do estado, nunca do
@@ -34,6 +34,9 @@ export type SaveSettingsResult = { ok: true; plan: PlanChange } | { ok: false; r
 export function saveSettings(draft: ConfigDraft, now: Date = new Date()): SaveSettingsResult {
   const newCfg = normalizeConfig(draft, state.config.periodStart);
   if (hasMissingNumbers(newCfg)) return { ok: false, reason: 'incomplete' };
+  // Um dia com sessões e nenhuma válida viraria folga calado; a semana toda de folga não é rotina.
+  const problema = weekProblem(draft.week);
+  if (problema) return { ok: false, reason: problema.kind };
 
   const visibleKey = currentDayKey();
   const before = blocksForDay(visibleKey);

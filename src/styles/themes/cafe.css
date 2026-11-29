@@ -312,6 +312,7 @@
 :root[data-theme="cafe"] .st-card input[type=number],
 :root[data-theme="cafe"] .st-card input[type=date],
 :root[data-theme="cafe"] .sw-row input[type=time],
+:root[data-theme="cafe"] .sw-row input[type=number],
 :root[data-theme="cafe"] .eop-extend-form input[type=time],
 :root[data-theme="cafe"] .del-acc-input,
 :root[data-theme="cafe"] .pet-name-input,
@@ -323,11 +324,16 @@
   color:var(--text);
 }
 :root[data-theme="cafe"] .del-acc-input{border-color:var(--danger);}
+/* O pomodoro de cada janela: o estudo no accent, e o que segue o padrão apagado e tracejado
+   (a regra acima pinta todo campo com a tinta do texto). */
+:root[data-theme="cafe"] .sw-row .swr-pomo input[type=number]{color:var(--accent);}
+:root[data-theme="cafe"] .sw-row .sw-rhythm.inherit input[type=number]{color:var(--muted);border-style:dashed;}
 :root[data-theme="cafe"] input::placeholder,
 :root[data-theme="cafe"] textarea::placeholder{color:var(--text-dim);}
 :root[data-theme="cafe"] .field-group input:focus,
 :root[data-theme="cafe"] .st-card input:focus,
 :root[data-theme="cafe"] .sw-row input[type=time]:focus,
+:root[data-theme="cafe"] .sw-row input[type=number]:focus,
 :root[data-theme="cafe"] .pet-name-input:focus{
   border-color:var(--accent);
   box-shadow:0 0 0 2px var(--accent-wash-2);

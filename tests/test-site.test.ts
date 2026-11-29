@@ -17,7 +17,7 @@ const ler = (caminho: string): string => readFileSync(new URL(caminho, raiz), 'u
 const variaveis = (caminho: string): Record<string, string> =>
   Object.fromEntries(
     ler(caminho)
-      .split('\n')
+      .split(/\r?\n/)
       .filter((l) => l.trim() && !l.trim().startsWith('#'))
       .map((l) => l.split('=') as [string, string]),
   );

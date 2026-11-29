@@ -23,12 +23,12 @@ import type { SafetyNet } from './backup';
 import { DEFAULT_AVATAR, normalizeAvatar } from './avatar';
 import type { AvatarConfig } from './avatar';
 import { DEFAULT_CFG, migrateConfig } from './config';
-import { normalizeConfigHistory, normalizeStudyWindows } from './configHistory';
+import { normalizeConfigHistory, normalizeStudyWindows, normalizeWeekWindows } from './configHistory';
 import type { ConfigHistory } from './configHistory';
 import type { WindowOverrides } from './dayWindows';
 import { normalizeDayModeDefault, normalizeDayModes } from './dayMode';
 import type { DayModeDefault, DayModes } from './dayMode';
-import { normalizeDayRhythms } from './dayRhythm';
+import { normalizeDayRhythms, normalizeWindowRhythm } from './dayRhythm';
 import type { DayRhythms } from './dayRhythm';
 import { LUNCH_SERIES_ID, migrateLunch } from './eventPresets';
 import type { LegacyLunch } from './eventPresets';
@@ -55,6 +55,7 @@ import type {
   PetInstanceId,
   RecurringEventSeries,
   StudyEvent,
+  StudyWindow,
   UserConfig,
 } from './types';
 
@@ -294,6 +295,34 @@ function hydrateGroups(raw: unknown): GroupsByDate {
   return out;
 }
 
+/**
+ * O ritmo próprio das janelas da rotina (`StudyWindow.rhythm`, 2026-11-29) passa pela mesma
+ * régua do resto: três inteiros de 1 a 600, ou some. O resto da janela fica como o
+ * `migrateConfig` deixou — config antiga não tem o campo, e sai exatamente igual.
+ */
+function withWindowRhythms<T extends { studyWindows: StudyWindow[] }>(cfg: T): T {
+  return {
+    ...cfg,
+    studyWindows: cfg.studyWindows.map((w) => {
+      if (!isObj(w) || !('rhythm' in w)) return w;
+      const { rhythm, ...resto } = w;
+      const r = normalizeWindowRhythm(rhythm);
+      return r ? { ...resto, rhythm: r } : resto;
+    }),
+  };
+}
+
+/**
+ * As sessões de cada dia da semana (`config.weekWindows`, 2026-11-29) lidas pela mesma régua das
+ * janelas da rotina. Doc sem o campo (todo doc de antes da semana) sai sem a chave — e a semana
+ * dele continua sendo sete cópias do mesmo dia.
+ */
+function withWeekWindows(cfg: UserConfig, raw: unknown): UserConfig {
+  const { weekWindows: _cru, ...resto } = cfg;
+  const ww = normalizeWeekWindows(raw);
+  return ww ? { ...resto, weekWindows: ww } : resto;
+}
+
 /** Janelas por dia: só entradas com `studyWindows` em lista; janela sem start/end de texto cai fora. */
 function hydrateWindowOverrides(raw: unknown): WindowOverrides {
   if (!isObj(raw)) return {};
@@ -340,12 +369,15 @@ export function hydrateUserDoc(raw: unknown): PersistedState {
     // engolia os horários reais do usuário — corrigido na Fase 4.)
     // `hardcore` sempre normalizado: doc de antes do modo (sem o campo) fica desligado.
     // `siteBlock` vem do próprio campo (v4) ou da lista que morava no hardcore (v0–v3).
-    config: {
-      ...DEFAULT_CFG,
-      ...migrateConfig(rawCfg),
-      hardcore: normalizeHardcoreConfig(rawCfg.hardcore),
-      siteBlock: migrateSiteBlock(rawCfg.siteBlock, rawCfg.hardcore),
-    } as UserConfig,
+    config: withWeekWindows(
+      {
+        ...DEFAULT_CFG,
+        ...withWindowRhythms(migrateConfig(rawCfg)),
+        hardcore: normalizeHardcoreConfig(rawCfg.hardcore),
+        siteBlock: migrateSiteBlock(rawCfg.siteBlock, rawCfg.hardcore),
+      } as UserConfig,
+      rawCfg.weekWindows,
+    ),
     // Doc de antes da história: vazia — a config atual sempre valeu, que é o que era verdade.
     configHistory: normalizeConfigHistory(d.configHistory),
     pets: hydratePets(d),

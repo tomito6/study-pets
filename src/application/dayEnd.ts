@@ -11,7 +11,8 @@ import { extendWindowsTo, lastStudyEnd, msUntil, shouldPromptEndOfDay } from '..
 import { dropDayCredit } from '../domain/notifications';
 import { pausesTotal } from '../domain/pauses';
 import { getLevelIdx } from '../domain/progression';
-import { dk, isWeekendKey } from '../domain/time';
+import { dk } from '../domain/time';
+import { weekdayIndex } from '../domain/weekRoutine';
 import type { TimeString } from '../domain/types';
 import { showToast } from '../shared/toast';
 import { strings } from '../shared/strings';
@@ -228,8 +229,8 @@ export function extendDay(newEnd: TimeString, now: Date = new Date()): void {
   // Num dia ao vivo não há o que prolongar: o override é a corrida, e esticá-la fabricava
   // um plano inteiro (dez estudos futuros) dentro de um dia que só registra o que aconteceu.
   if (dayModeOf(todayKey) === 'live') return;
-  const windows = windowsForDay(configAtDay(todayKey), state.windowOverrides[todayKey], isWeekendKey(todayKey));
-  if (windows.length === 0) return; // dia livre / fim de semana pausado: não há janela pra esticar
+  const windows = windowsForDay(configAtDay(todayKey), state.windowOverrides[todayKey], weekdayIndex(todayKey));
+  if (windows.length === 0) return; // dia livre / folga da rotina: não há janela pra esticar
   state.windowOverrides[todayKey] = { studyWindows: extendWindowsTo(windows, newEnd) };
   clearBlockCache();
   scheduleSave();

@@ -9,6 +9,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 const DIA = '2026-09-02';
 
+/** Minutos desde a meia-noite em "HH:MM". */
+function minsParaHora(m: number): string {
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
 test.describe('Plano aprovado no Sites', () => {
   test.use({ viewport: { width: 1484, height: 900 } });
 
@@ -421,7 +426,7 @@ test.describe('Study Pets — smoke', () => {
 
     await page.getByRole('button', { name: 'Configurações' }).click();
     await expect(page.locator('#settings-panel')).toBeVisible();
-    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click(); // abre no Geral; o ritmo fica em "Estrutura do dia"
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
     await expect(page.locator('#config-preview #day-timeline')).toBeVisible();
     await page.locator('#cfg-pomo').fill('50');
     await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
@@ -507,7 +512,15 @@ test.describe('Study Pets — smoke', () => {
     // A semana, na aba renomeada.
     await page.locator('#fab-config').click();
     await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
-    await expect(page.locator('.settings-tab.active')).toContainText('Estrutura da rotina');
+    await expect(page.locator('.settings-tab.active')).toContainText('Rotina');
+    const saveSettings = page.locator('#settings-panel .save-btn');
+    await expect(saveSettings).toBeDisabled();
+    await page.getByRole('button', { name: 'Aumentar foco', exact: true }).click();
+    await expect(page.locator('.cycle-total')).toContainText('2h35');
+    await expect(saveSettings).toBeEnabled();
+    await page.getByRole('button', { name: 'Descartar', exact: true }).click();
+    await expect(page.locator('.cycle-total')).toContainText('2h15');
+    await expect(saveSettings).toBeDisabled();
     const semana = page.locator('#week-preview');
     await expect(semana.locator('.wk-row[data-day]')).toHaveCount(7);
     await expect(semana.locator('.wk-row[data-day="0"] .wk-total')).toContainText('6h25');
@@ -603,27 +616,282 @@ test.describe('Study Pets — smoke', () => {
     expect(erros).toEqual([]);
   });
 
-  test('30. fim de semana pausado: dá pra abrir janelas só naquele sábado, e "Restaurar rotina" devolve a folga', async ({ page }) => {
+  // 2026-11-29, pedido do Tomi: "permitir o usuário ter pomodoros com horários diferentes em
+  // um dia — sessões com tipos de pomodoro diferentes". Com duas sessões ou mais, os três
+  // números de cada uma ficam embaixo do horário dela, nas Configurações e na Estrutura do dia.
+  test('88. cada sessão com o pomodoro dela: a manhã em 25 e a tarde em 50, na rotina e só num dia', async ({ page }) => {
+    const erros = vigiarErros(page);
+    await abrirApp(page, '10:10');
+    await page.locator('#tour-skip').click();
+    await expect(page.locator('#tour-balloon')).toBeHidden();
+
+    // ROTINA: o editor da semana abre no dia de hoje (quarta). Desde a 2A uma sessão só também
+    // tem a linha do pomodoro, apagada enquanto segue o card do Ritmo Pomodoro.
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+    await expect(page.locator('#week-day-editor')).toHaveAttribute('data-day', '2');
+    const linhas = page.locator('#cfg-windows .sw-row');
+    await expect(linhas).toHaveCount(1);
+    await expect(page.locator('#cfg-windows .sw-rhythm.inherit')).toHaveCount(1);
+    await linhas.first().locator('.swc-end').fill('12:00');
+    await page.locator('#week-add-session').click();
+    await expect(linhas).toHaveCount(2);
+    // Duas sessões: cada uma com a linha dela, seguindo o card até alguém mexer.
+    await expect(page.locator('#cfg-windows .sw-rhythm.inherit')).toHaveCount(2);
+    await linhas.nth(1).locator('.swc-start').fill('14:00');
+    await linhas.nth(1).locator('.swc-end').fill('18:00');
+    await linhas.nth(1).locator('.swr-pomo input').fill('50');
+    await linhas.nth(1).locator('.swr-shortBreak input').fill('10');
+    await linhas.nth(1).locator('.swr-longBreak input').fill('30');
+    await expect(linhas.nth(1).locator('.sw-rhythm')).not.toHaveClass(/inherit/);
+    await expect(linhas.nth(1).locator('.swr-reset')).toHaveCount(1);
+    await expect(linhas.nth(0).locator('.swr-reset')).toHaveCount(0);
+    // A quarta pra semana inteira.
+    await page.locator('#week-copy button[data-day="all"]').click();
+    await expect(page.locator('#week-copy button[data-day="all"]')).toHaveClass(/same/);
+    await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.locator('#settings-panel')).toBeHidden();
+    // Hoje ainda não tem nada marcado: vale de hoje. A manhã no card, a tarde no dela.
+    await expect(page.locator('.block-row', { hasText: '09:00–09:25' })).toHaveCount(1);
+    await expect(page.locator('.block-row', { hasText: '14:00–14:50' })).toHaveCount(1);
+    await expect(page.locator('.block-row', { hasText: '14:50–15:00' })).toHaveCount(1);
+
+    // SÓ NUM DIA: na quinta, a manhã em 40. O modal mostra as duas linhas, sem o bloco único.
+    await page.locator('.day-tab', { hasText: 'Qui' }).click();
+    await page.locator('#day-windows-btn').click();
+    const doDia = page.locator('#day-windows-panel .sw-row');
+    await expect(doDia).toHaveCount(2);
+    await expect(page.locator('#day-windows-rhythm')).toHaveCount(0);
+    await expect(doDia.nth(0).locator('.swr-pomo input')).toHaveValue('25');
+    await expect(doDia.nth(1).locator('.swr-pomo input')).toHaveValue('50');
+    await doDia.nth(0).locator('.swr-pomo input').fill('40');
+    await page.locator('#day-windows-save').click();
+    await expect(page.locator('#day-windows-panel')).toBeHidden();
+    await expect(page.locator('.block-row', { hasText: '09:00–09:40' })).toHaveCount(1);
+    await expect(page.locator('.block-row', { hasText: '14:00–14:50' })).toHaveCount(1);
+    await expect(page.locator('#day-windows-btn')).toContainText('editado');
+    // A quarta não ouviu a quinta.
+    await page.locator('.day-tab', { hasText: 'Qua' }).click();
+    await expect(page.locator('.block-row', { hasText: '09:00–09:25' })).toHaveCount(1);
+
+    // HOJE com a manhã marcada: mudar a tarde não mexe no que já foi vivido.
+    const primeiro = page.locator('.block-row').first();
+    await primeiro.locator('.check').click();
+    await expect(primeiro.locator('.check')).toHaveClass(/checked/);
+    await page.locator('#day-windows-btn').click();
+    await doDia.nth(1).locator('.swr-pomo input').fill('40');
+    await page.locator('#day-windows-save').click();
+    await expect(page.locator('#day-windows-panel')).toBeHidden();
+    await expect(page.locator('.block-row').first()).toContainText('09:00–09:25');
+    await expect(page.locator('.block-row').first().locator('.check')).toHaveClass(/checked/);
+    await expect(page.locator('.block-row', { hasText: '14:00–14:40' })).toHaveCount(1);
+
+    // Sobrevive ao reload: o ritmo de cada sessão vai no documento.
+    await expect(page.locator('#save-indicator')).toContainText('Modo teste');
+    await page.reload();
+    await expect(page.locator('#app')).toBeVisible();
+    await expect(page.locator('.block-row', { hasText: '14:00–14:40' })).toHaveCount(1);
+    await page.locator('.day-tab', { hasText: 'Sex' }).click();
+    await expect(page.locator('.block-row', { hasText: '14:00–14:50' })).toHaveCount(1);
+    expect(erros).toEqual([]);
+  });
+
+  test('89. Configurações nas cores do tema, e o 🎯 de cada sessão encaixa o pomodoro dela', async ({ page }) => {
+    const erros = vigiarErros(page);
+    await abrirApp(page, '10:10');
+    await page.locator('#tour-skip').click();
+    await expect(page.locator('#tour-balloon')).toBeHidden();
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+
+    // As cores são as do tema do app (o Café de casa, o padrão), não uma paleta própria.
+    const cores = await page.evaluate(() => {
+      const raiz = getComputedStyle(document.documentElement);
+      const tom = (v: string) => { const d = document.createElement('div'); d.style.color = raiz.getPropertyValue(v); document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };
+      return {
+        pagina: getComputedStyle(document.querySelector('#settings-panel')!).backgroundColor,
+        papel: getComputedStyle(document.querySelector('#settings-panel .mast')!).backgroundColor,
+        bg: tom('--bg'),
+        bg2: tom('--bg2'),
+      };
+    });
+    expect(cores.pagina).toBe(cores.bg);
+    expect(cores.papel).toBe(cores.bg2);
+
+    // Cada sessão tem o 🎯 dela — desde a 2A, uma sozinha também (é o sábado curto que precisa).
+    const linhas = page.locator('#cfg-windows .sw-row');
+    await expect(page.locator('#cfg-windows .swr-fit')).toHaveCount(1);
+    await linhas.first().locator('.swc-end').fill('12:00');
+    await page.locator('#week-add-session').click();
+    await linhas.nth(1).locator('.swc-start').fill('14:00');
+    await linhas.nth(1).locator('.swc-end').fill('17:50');
+    await expect(page.locator('#cfg-windows .swr-fit')).toHaveCount(2);
+
+    // O 🎯 da tarde: o modal é dela, os ideais partem do ritmo dela (o do card, por enquanto).
+    await linhas.nth(1).locator('.swr-fit').click();
+    const modal = page.locator('#fit-study-panel');
+    await expect(modal).toContainText('14:00–17:50');
+    await expect(page.locator('#fs-pomo')).toHaveValue('25');
+    await page.locator('#fs-pomo').fill('45');
+    await modal.getByRole('button', { name: 'Calcular sugestões' }).click();
+    const melhor = page.locator('#fs-suggestions .fs-card.fs-best');
+    await expect(melhor).toBeVisible();
+    const [pomo, pausa, longa] = await melhor.locator('.fs-stats strong').allTextContents();
+    await melhor.locator('.fs-apply').click();
+    await expect(modal).toBeHidden();
+    // Os números entram na tarde; o card e a manhã ficam como estavam.
+    await expect(linhas.nth(1).locator('.swr-pomo input')).toHaveValue(pomo!);
+    await expect(linhas.nth(1).locator('.swr-shortBreak input')).toHaveValue(pausa!);
+    await expect(linhas.nth(1).locator('.swr-longBreak input')).toHaveValue(longa!);
+    await expect(linhas.nth(1).locator('.sw-rhythm')).not.toHaveClass(/inherit/);
+    await expect(linhas.nth(0).locator('.sw-rhythm')).toHaveClass(/inherit/);
+    await expect(page.locator('#cfg-pomo')).toHaveValue('25');
+
+    // O botão do card continua sendo o do ritmo padrão.
+    await page.locator('#st-sec-rhythm .fit-study-btn').click();
+    await expect(modal).not.toContainText('14:00–17:50');
+    await modal.getByRole('button', { name: 'Cancelar' }).click();
+
+    await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.locator('#settings-panel')).toBeHidden();
+    await expect(page.locator('.block-row', { hasText: `14:00–${minsParaHora(14 * 60 + Number(pomo))}` })).toHaveCount(1);
+    await expect(page.locator('.block-row', { hasText: '09:00–09:25' })).toHaveCount(1);
+    expect(erros).toEqual([]);
+  });
+
+  test('89b. no celular cada sessão das Configurações cabe em duas linhas: o horário com o ✕, o pomodoro com o 🎯 e o ↺', async ({ page }) => {
+    await abrirApp(page, '10:10');
+    await page.locator('#tour-skip').click();
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+    const linhas = page.locator('#cfg-windows .sw-row');
+    await linhas.first().locator('.swc-end').fill('12:00');
+    await page.locator('#week-add-session').click();
+    await linhas.nth(1).locator('.swc-start').fill('14:00');
+    await linhas.nth(1).locator('.swc-end').fill('17:50'); // "3h 50min", a duração mais larga
+    await linhas.nth(1).locator('.swr-pomo input').fill('50'); // ganha o ↺
+    const topo = async (l: ReturnType<Page['locator']>) => Math.round((await l.boundingBox())!.y);
+    for (const [w, h] of [[360, 740], [375, 667], [390, 844]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      for (let i = 0; i < 2; i++) {
+        const linha = linhas.nth(i);
+        await linha.scrollIntoViewIfNeeded();
+        const hora = await topo(linha.locator('.swc-start'));
+        expect(Math.abs((await topo(linha.locator('.sw-del'))) - hora), `✕ da sessão ${i + 1} a ${w}px`).toBeLessThan(12);
+        const ritmo = await topo(linha.locator('.swr-pomo input'));
+        expect(Math.abs((await topo(linha.locator('.swr-fit'))) - ritmo), `🎯 da sessão ${i + 1} a ${w}px`).toBeLessThan(12);
+      }
+      expect(Math.abs((await topo(linhas.nth(1).locator('.swr-reset'))) - (await topo(linhas.nth(1).locator('.swr-pomo input')))), `↺ a ${w}px`).toBeLessThan(12);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  });
+
+  // 2026-11-29, a 2A (pedido do Tomi: "a brisa de ter cada dia da semana editável"): a semana
+  // das Configurações é o editor — cada régua é um botão, o dia tocado abre com as sessões dele.
+  test('90. cada dia da semana editável: o sábado curto em 50, a quarta de folga, a quinta copiada pra sexta, e o passado fica', async ({ page }) => {
+    const erros = vigiarErros(page);
+    await abrirApp(page, '10:10');
+    await page.locator('#tour-skip').click();
+    await expect(page.locator('#tour-balloon')).toBeHidden();
+    // Hoje (quarta) já começou: o primeiro estudo está marcado.
+    const primeiro = page.locator('.block-row').first();
+    await primeiro.locator('.check').click();
+    await expect(primeiro.locator('.check')).toHaveClass(/checked/);
+
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+    // Abre no dia de hoje, e o "Como fica" é o dele.
+    await expect(page.locator('#week-day-editor')).toHaveAttribute('data-day', '2');
+    await expect(page.locator('.wk-row[data-day="2"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#st-sec-preview')).toContainText('Como fica a quarta');
+
+    // SÁBADO: das 10h ao meio-dia, em pomodoros de 50.
+    await page.locator('.wk-row[data-day="5"]').click();
+    await expect(page.locator('#week-day-editor')).toHaveAttribute('data-day', '5');
+    await expect(page.locator('#st-sec-preview')).toContainText('Como fica o sábado');
+    const sessao = page.locator('#cfg-windows .sw-row').first();
+    await sessao.locator('.swc-start').fill('10:00');
+    await sessao.locator('.swc-end').fill('12:00');
+    await sessao.locator('.swr-pomo input').fill('50');
+    await expect(page.locator('.wk-row[data-day="5"] .wk-total')).not.toContainText('6h25');
+
+    // QUARTA de folga.
+    await page.locator('.wk-row[data-day="2"]').click();
+    await page.locator('#week-rest').click();
+    await expect(page.locator('.wk-row.rest[data-day="2"]')).toHaveCount(1);
+    await expect(page.locator('#st-sec-preview')).toContainText('Folga');
+    await expect(page.locator('#week-add-session')).toBeVisible();
+
+    // QUINTA só de manhã, e a sexta igual a ela.
+    await page.locator('.wk-row[data-day="3"]').click();
+    await page.locator('#cfg-windows .sw-row').first().locator('.swc-end').fill('12:00');
+    const sexta = page.locator('#week-copy button[data-day="4"]');
+    await expect(sexta).not.toHaveClass(/same/);
+    await sexta.click();
+    await expect(sexta).toHaveClass(/same/);
+    await expect(page.locator('#week-copy button[data-day="2"]')).not.toHaveClass(/same/);
+
+    await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.locator('#settings-panel')).toBeHidden();
+
+    // A quarta de HOJE já tinha começado: fica como estava, com o check.
+    await expect(page.locator('.block-row').first()).toContainText('09:00–09:25');
+    await expect(page.locator('.block-row').first().locator('.check')).toHaveClass(/checked/);
+    // Quinta e sexta param ao meio-dia; o sábado é o dele.
+    for (const dia of ['Qui', 'Sex']) {
+      await page.locator('.day-tab', { hasText: dia }).click();
+      await expect(page.locator('.block-row', { hasText: '11:45–12:00' })).toHaveCount(1);
+      await expect(page.locator('.block-row', { hasText: '14:00–14:25' })).toHaveCount(0);
+    }
+    await page.locator('.day-tab', { hasText: 'Sáb' }).click();
+    await expect(page.locator('.block-row', { hasText: '10:00–10:50' })).toHaveCount(1);
+    // A segunda nunca foi mexida.
+    await page.locator('.day-tab', { hasText: 'Seg' }).click();
+    await expect(page.locator('.block-row', { hasText: '14:00–14:25' })).toHaveCount(1);
+    // A próxima quarta folga.
+    const semanaAtual = Number(await page.locator('#week-select').inputValue());
+    await page.locator('#week-select').selectOption(String(semanaAtual + 1));
+    await page.locator('.day-tab', { hasText: 'Qua' }).click();
+    await expect(page.locator('.empty-day')).toContainText('Folga');
+    await expect(page.locator('.block-row')).toHaveCount(0);
+
+    // Sobrevive ao reload: a semana vai no documento.
+    await expect(page.locator('#save-indicator')).toContainText('Modo teste');
+    await page.reload();
+    await expect(page.locator('#app')).toBeVisible();
+    await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+    await expect(page.locator('.wk-row.rest[data-day="2"]')).toHaveCount(1);
+    await page.locator('.wk-row[data-day="5"]').click();
+    await expect(page.locator('#cfg-windows .sw-row').first().locator('.swr-pomo input')).toHaveValue('50');
+    expect(erros).toEqual([]);
+  });
+
+  test('30. folga na rotina: dá pra abrir janelas só naquele sábado, e "Restaurar rotina" devolve a folga', async ({ page }) => {
     await abrirApp(page);
     await page.locator('#tour-skip').click(); // o balão do tour cobre as abas dos dias de propósito
     await expect(page.locator('#tour-balloon')).toBeHidden();
-    // Liga "Pular finais de semana".
+    // Sábado e domingo de folga, pelo editor da semana (o "Pular finais de semana" virou isso).
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
-    await page.locator('.st-switch', { has: page.locator('#cfg-skip-weekends') }).click(); // o input do switch é invisível: clica no trilho
-    await expect(page.locator('#cfg-skip-weekends')).toBeChecked();
+    await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
+    for (const dia of ['5', '6']) {
+      await page.locator(`.wk-row[data-day="${dia}"]`).click();
+      await expect(page.locator('#week-day-editor')).toHaveAttribute('data-day', dia);
+      await page.locator('#week-rest').click();
+      await expect(page.locator(`.wk-row.rest[data-day="${dia}"]`)).toHaveCount(1);
+    }
     await page.locator('#settings-panel').getByRole('button', { name: 'Salvar' }).click();
     await expect(page.locator('#settings-panel')).toBeHidden();
 
     // Sábado: sem blocos, com a dica de como estudar mesmo assim.
     await page.locator('.day-tab', { hasText: 'Sáb' }).click();
-    await expect(page.locator('.empty-day')).toContainText('Fim de semana');
+    await expect(page.locator('.empty-day')).toContainText('Folga');
     await expect(page.locator('.empty-day-hint')).toContainText('Estrutura do dia');
     await expect(page.locator('.block-row')).toHaveCount(0);
 
     // Abre uma janela só neste sábado.
     await page.locator('#day-windows-btn').click();
-    await expect(page.locator('#day-windows-off-note')).toContainText('Fim de semana');
+    await expect(page.locator('#day-windows-off-note')).toContainText('Folga');
     await page.locator('#day-windows-add').click();
     await page.locator('#day-windows-panel .swc-start').fill('10:00');
     await page.locator('#day-windows-panel .swc-end').fill('12:00');
@@ -634,7 +902,7 @@ test.describe('Study Pets — smoke', () => {
 
     // O domingo continua livre.
     await page.locator('.day-tab', { hasText: 'Dom' }).click();
-    await expect(page.locator('.empty-day')).toContainText('Fim de semana');
+    await expect(page.locator('.empty-day')).toContainText('Folga');
     await expect(page.locator('#day-windows-btn')).not.toContainText('editado');
 
     // "Restaurar rotina" devolve a folga do sábado.
@@ -642,7 +910,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#day-windows-btn').click();
     await page.locator('#day-windows-restore').click();
     await expect(page.locator('#day-windows-panel')).toBeHidden();
-    await expect(page.locator('.empty-day')).toContainText('Fim de semana');
+    await expect(page.locator('.empty-day')).toContainText('Folga');
     await expect(page.locator('.block-row')).toHaveCount(0);
   });
 
@@ -651,7 +919,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-siteblock') }).click(); // o input do switch é invisível
     await expect(page.locator('#siteblock-fields')).toBeVisible();
     await page.locator('#cfg-siteblock-sites').fill('chess.com\nhttps://www.youtube.com/watch?v=x\nchess');
@@ -740,7 +1008,7 @@ test.describe('Study Pets — smoke', () => {
     await checksDeEstudo(page).first().click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Conta e dados' }).click();
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.locator('#export-data-btn').click(),
@@ -790,7 +1058,7 @@ test.describe('Study Pets — smoke', () => {
 
     const abrirRevisao = async () => {
       await page.getByRole('button', { name: 'Configurações' }).click();
-      await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+      await page.locator('#settings-panel .settings-tab[data-tab="day"]').click();
       await page.locator('#ics-file').setInputFiles(arquivo);
       await expect(page.locator('#ics-review-panel')).toBeVisible();
     };
@@ -832,7 +1100,7 @@ test.describe('Study Pets — smoke', () => {
     await expect.poll(marcados).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
     await page.locator('#settings-panel').getByRole('button', { name: 'Apagar todo o histórico' }).click();
     await expect(page.locator('#cancel-confirm-panel')).toBeVisible();
     // O modal agora promete a marcha a ré em vez de dizer que não dá pra desfazer.
@@ -846,7 +1114,7 @@ test.describe('Study Pets — smoke', () => {
 
     // E dá pra voltar atrás.
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
     await expect(page.locator('#safety-net')).toBeVisible();
     await page.locator('#safety-net-restore').click();
     await expect(page.locator('#safety-net')).toBeHidden(); // restaurar consome a rede
@@ -863,7 +1131,7 @@ test.describe('Study Pets — smoke', () => {
     await expect.poll(doc).not.toBeNull();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
     await page.locator('#settings-panel').getByRole('button', { name: 'Apagar conta' }).click();
     await expect(page.locator('#delete-account-panel')).toBeVisible();
     // Conta do Google (o modo teste é uma): sem campo de senha.
@@ -1256,7 +1524,7 @@ test.describe('Study Pets — smoke', () => {
     await expect(page.locator('#app')).toBeVisible();
     await expect(page.locator('#onboarding-panel')).toBeHidden();
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-hardcore') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-hardcore')).toBeChecked();
     // O bloqueio de sites é outra seção desde 2026-09-08 — ligar o hardcore não liga a lista.
@@ -2004,7 +2272,7 @@ test.describe('Study Pets — smoke', () => {
 
     // Configurações → Geral → "Ver o tour de novo": fecha e o 1/3 volta.
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Conta e dados' }).click();
     await page.locator('#tour-restart').click();
     await expect(page.locator('#settings-panel')).toBeHidden();
     await expect(balao).toContainText('Seu dia já está montado');
@@ -2273,7 +2541,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     const preview = page.locator('#avatar-preview');
     await expect(preview).toBeVisible();
 
@@ -2428,7 +2696,7 @@ test.describe('Study Pets — smoke', () => {
     // …e as Configurações abrem com ela selecionada.
     await page.locator('#tab-plano').click();
     await page.getByRole('button', { name: 'Configurações' }).click();
-    await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     await expect(page.locator('#avatar-picker [data-swatch="ebano"]')).toHaveClass(/selected/);
     await expect(page.locator('#avatar-picker [data-body="curvo"]')).toHaveClass(/selected/);
   });
@@ -2812,7 +3080,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
     // Ontem tem plano (é o dia 01 da semana; o app abre na segunda).
     await page.locator('#fab-config').click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Estrutura da rotina' }).click();
+    await page.locator('#settings-panel').locator('.settings-tab[data-tab="day"]').click();
     await page.locator('#cfg-day-mode-live').click();
     await page.locator('#settings-panel').getByRole('button', { name: '← Voltar' }).click();
 
@@ -2923,7 +3191,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#add-event-btn').click();
     await page.locator('#ev-import').click();
     await expect(page.locator('#event-panel')).toBeHidden();
-    await expect(page.locator('.settings-tab.active')).toContainText('Geral');
+    await expect(page.locator('.settings-tab.active')).toContainText('Rotina');
     await expect(page.locator('#ics-import-btn')).toBeInViewport();
     expect(erros).toEqual([]);
   });
@@ -3010,7 +3278,7 @@ test.describe('Study Pets — smoke', () => {
     // Até o passo 5, que vive na OUTRA aba — ela troca sozinha.
     for (let i = 0; i < 3; i++) await page.locator('#settings-tour-next').click();
     await expect(page.locator('#settings-tour-count')).toHaveText('5/6');
-    await expect(page.locator('#settings-panel .settings-tab[data-tab="general"]')).toHaveClass(/active/);
+    await expect(page.locator('#settings-panel .settings-tab[data-tab="day"]')).toHaveClass(/active/);
     await expect(page.locator('#st-sec-goal')).toHaveClass(/st-section-lit/);
 
     // O último "Entendi" acaba a corrida E devolve a pessoa pro Plano dela.
@@ -3037,7 +3305,7 @@ test.describe('Study Pets — smoke', () => {
 
     // "Ver o tour de novo" zera o `tutorialSeen` inteiro — inclusive o das Configurações.
     await page.locator('#fab-config').click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Conta e dados' }).click();
     await page.locator('#tour-restart').click();
     await page.locator('#tour-skip').click(); // o balão do Plano volta junto
 
@@ -3063,7 +3331,7 @@ test.describe('Study Pets — smoke', () => {
     await abrirApp(page, '09:12');
     await page.locator('#tour-skip').click();
     await page.locator('#fab-config').click();
-    await page.locator('#settings-panel').getByRole('button', { name: 'Geral' }).click();
+    await page.locator('#settings-panel').getByRole('button', { name: 'Foco', exact: true }).click();
     await page.locator('.st-switch', { has: page.locator('#cfg-hardcore') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-hardcore')).toBeChecked();
     await page.locator('#settings-panel .save-btn', { hasText: 'Salvar' }).click(); // salvar fecha a página
@@ -3164,6 +3432,7 @@ test.describe('Study Pets — smoke', () => {
     await page.locator('#tour-skip').click();
 
     await page.getByRole('button', { name: 'Configurações' }).click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     const secao = page.locator('#st-sec-sound');
     await secao.scrollIntoViewIfNeeded();
     await expect(secao).toBeVisible();
@@ -3208,6 +3477,7 @@ test.describe('Study Pets — smoke', () => {
     await expect(page.locator('#timer-bar')).toContainText('Em andamento');
     await expect(page.locator('#vol-slider')).toHaveValue('0.3');
     await page.getByRole('button', { name: 'Configurações' }).click();
+    await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
     await expect(page.locator('#sound-volume')).toHaveValue('0.3');
     expect(erros).toEqual([]);
   });
@@ -3520,8 +3790,9 @@ test.describe('Study Pets — smoke', () => {
     const aula = page.locator('.block-row', { hasText: 'Aula' });
     await expect(aula).toBeVisible();
 
-    // Liga em Configurações → Geral. É do dispositivo: aplica na hora, sem Salvar.
+    // Liga em Configurações → Foco. É do dispositivo: aplica na hora, sem Salvar.
     await page.locator('#fab-config').click();
+    await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
     await page.locator('.st-switch', { has: page.locator('#cfg-focus-check') }).click(); // o input do switch é invisível: clica no trilho
     await expect(page.locator('#cfg-focus-check')).toBeChecked();
     await page.locator('#settings-panel .st-back').click();
@@ -3570,7 +3841,11 @@ test.describe('Study Pets — smoke', () => {
 test.describe('a Estrutura do dia cabe na tela', () => {
   /** O que a pessoa precisa alcançar sem rolar: o modo, o ritmo, a prévia e o pé inteiro. */
   const tudoNaTela = async (page: Page, em: string) => {
-    for (const sel of ['#day-mode', '#day-windows-add', '#day-rhythm-long', '#day-preview .st-summary', '#day-windows-off', '#day-windows-save']) {
+    // Com duas sessões ou mais o ritmo mora embaixo de cada uma (2026-11-29): o último campo a
+    // alcançar é a pausa longa da última sessão. Com uma só, é o bloco "Ritmo do pomodoro".
+    const sessoes = await page.locator('#day-windows-panel .sw-row').count();
+    const ritmo = sessoes >= 2 ? '#day-windows-panel .sw-row:last-child .swr-longBreak input' : '#day-rhythm-long';
+    for (const sel of ['#day-mode', '#day-windows-add', ritmo, '#day-preview .st-summary', '#day-windows-off', '#day-windows-save']) {
       await dentroDaJanela(page, sel, em);
     }
     const sobra = await page.evaluate(() => {
@@ -3586,12 +3861,13 @@ test.describe('a Estrutura do dia cabe na tela', () => {
     await page.locator('#day-windows-btn').click();
     await expect(page.locator('#day-windows-panel')).toBeVisible();
   };
-  /** O caso que mais ocupa e ainda é comum: duas janelas e o ritmo do dia diferente da rotina. */
+  /** O caso que mais ocupa e ainda é comum: duas sessões, a segunda com o pomodoro dela. */
   const duasJanelas = async (page: Page) => {
     await page.locator('#day-windows-add').click();
-    await page.locator('#day-rhythm-pomo').fill('50');
     await expect(page.locator('#day-windows-panel .sw-row')).toHaveCount(2);
-    await expect(page.locator('#day-rhythm-note')).toContainText('Na rotina: 25 · 5 · 20');
+    await expect(page.locator('#day-windows-panel .sw-rhythm')).toHaveCount(2);
+    await expect(page.locator('#day-windows-rhythm')).toHaveCount(0);
+    await page.locator('#day-windows-panel .sw-row').nth(1).locator('.swr-pomo input').fill('50');
   };
 
   test.describe('no laptop', () => {

@@ -79,9 +79,30 @@ describe('saveSettings — ritmo e janelas valem de hoje em diante, nunca pra tr
 
   it('a janela da rotina também vale só de hoje em diante', () => {
     state.checks[HOJE] = { '09:00': { pet: null, bonus: 0 } };
-    saveSettings({ ...defaultDraft(), studyWindows: [{ start: '10:00', end: '12:00' }] });
+    saveSettings({ ...defaultDraft(), week: Array.from({ length: 7 }, () => [{ start: '10:00', end: '12:00' }]) });
     expect(primeiroEstudo(HOJE).time).toBe('09:00');
     expect(primeiroEstudo(AMANHA).time).toBe('10:00');
+  });
+
+  it('folgar a quarta com a quarta de hoje já marcada: hoje fica, a próxima quarta folga, e a de antes continua contando', () => {
+    state.checks[HOJE] = { '09:00': { pet: null, bonus: 0 } };
+    const d = defaultDraft();
+    d.week[2] = [];
+    expect(saveSettings(d)).toEqual({ ok: true, plan: 'from-tomorrow' });
+    expect(state.config.weekWindows).toEqual({ wed: [] });
+    expect(primeiroEstudo(HOJE).time).toBe('09:00');
+    expect(blocksForDay('2026-09-09')).toEqual([]);
+    expect(primeiroEstudo('2026-08-26').time).toBe('09:00');
+    expect(computeStatsNow(AGORA).todayXP).toBe(50);
+  });
+
+  it('recusa um dia com sessão sem nenhuma válida, e a semana inteira de folga', () => {
+    const d = defaultDraft();
+    d.week[4] = [{ start: '18:00', end: '09:00' }];
+    expect(saveSettings(d)).toEqual({ ok: false, reason: 'empty-day' });
+    const folga = { ...defaultDraft(), week: Array.from({ length: 7 }, () => []) };
+    expect(saveSettings(folga)).toEqual({ ok: false, reason: 'all-rest' });
+    expect(state.config.weekWindows).toBeUndefined();
   });
 
   it('a história vai pro documento e volta', () => {
