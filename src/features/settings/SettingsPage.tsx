@@ -16,6 +16,8 @@ import { clearSetupTour, finishTour, restartTour } from '../../application/tutor
 import { SETTINGS_TOUR } from '../../domain/tutorial';
 import { defaultDraft, draftFromConfig, normalizeConfig, weekProblem } from '../../domain/settings';
 import type { ConfigDraft } from '../../domain/settings';
+import { parseRhythmDraft, rhythmDraftOf, sameRhythm } from '../../domain/dayRhythm';
+import type { LiveRhythm } from '../../domain/types';
 import type { DayMode } from '../../domain/dayMode';
 import { currentWeekKeys } from '../../domain/analytics';
 import { routineDayConfig } from '../../application/weekPreview';
@@ -27,17 +29,16 @@ import { state, useAppState } from '../../store/store';
 import { ConfigPreview } from './ConfigPreview';
 import { WeekPreview } from './WeekPreview';
 import { CancelSessionModal, DeleteAccountModal } from './DangerModals';
-import { FitStudyModal } from './FitStudyModal';
 import { FocusCheckSection } from './FocusCheckSection';
 import { CalendarImportSection } from './CalendarImportSection';
 import { SiteBlockSection } from './SiteBlockSection';
-import { WeekDayEditor, withWindowRhythm } from './WeekDayEditor';
+import { WeekDayEditor } from './WeekDayEditor';
 import { AvatarPicker } from './AvatarPicker';
 import { SettingsTour } from './SettingsTour';
 import { SoundSection } from './SoundSection';
 import { ThemePicker } from './ThemePicker';
 import { avatarSprites } from '../../infrastructure/avatar/sprite';
-import { CyclePreview, RhythmSettings, rhythmError, SettingsIcon } from './RhythmSettings';
+import { CyclePreview, RhythmEditor, rhythmError, SettingsIcon } from './RhythmSettings';
 import './settings-page.css';
 
 const t = strings.settings;
@@ -46,7 +47,7 @@ const tabs = [
   ['day', 'calendar'], ['focus', 'shield'], ['ambient', 'sun'], ['account', 'box'],
 ] as const;
 type SettingsTab = (typeof tabs)[number][0];
-type SettingsModal = 'none' | 'fit' | 'cancel' | 'delete';
+type SettingsModal = 'none' | 'rhythm' | 'cancel' | 'delete';
 
 /**
  * Para onde um atalho de fora pede pra ir. O caminho era um
@@ -80,8 +81,7 @@ export function SettingsPage() {
   const [stab, setStab] = useState<SettingsTab>('day');
   const [draft, setDraft] = useState<ConfigDraft>(() => draftFromConfig(state.config));
   const [modal, setModal] = useState<SettingsModal>('none');
-  /** O 🎯 de uma sessão abre o Encaixar pra ela; o botão do card, pro ritmo padrão (`null`). */
-  const [fitSession, setFitSession] = useState<number | null>(null);
+  const [rhythmSession, setRhythmSession] = useState<number | null>(null);
   /** O dia aberto no editor da semana (0 = segunda). Abre no dia da semana de hoje. */
   const [openDay, setOpenDay] = useState(() => weekdayIndex(dk(new Date())));
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -100,7 +100,7 @@ export function SettingsPage() {
   // `setFocus(null)` junto: o timeout de 2,4 s que apaga o destaque é cancelado quando a
   // página fecha antes dele, e o `focus` ficava preso — a abertura seguinte, pelo ⚙️, já
   // nascia com a seção acesa e rolava pra lá sem ninguém ter pedido.
-  const close = () => { setOpen(false); setFocus(null); setTourSuspenso(false); };
+  const close = () => { setOpen(false); setModal('none'); setFocus(null); setTourSuspenso(false); };
   // A barra do laptop (engrenagem, menu do avatar) pede pra abrir pelo store: atende com o mesmo openSettings.
   // O padrão do modo é lido e escrito DIRETO, fora do rascunho: `normalizeConfig` monta a
   // config campo a campo, então um campo novo lá sumiria no primeiro Salvar — em silêncio.
@@ -237,12 +237,24 @@ export function SettingsPage() {
   // repetem vêm da data dele nesta semana.
   const cfgDoDia = routineDayConfig(cfgPreview, openDay);
   const dataDoDia = currentWeekKeys(new Date())[openDay]!;
-  const janelaDoEncaixe = fitSession !== null ? draft.week[openDay]?.[fitSession] : undefined;
-  const sessaoDoEncaixe = janelaDoEncaixe && {
-    start: janelaDoEncaixe.start,
-    end: janelaDoEncaixe.end,
-    rhythm: janelaDoEncaixe.rhythm ?? { pomo: Number(draft.pomo), shortBreak: Number(draft.shortBreak), longBreak: Number(draft.longBreak) },
+  const selectedSession = rhythmSession === null ? undefined : draft.week[openDay]?.[rhythmSession];
+  const editRhythm = (session: number | null) => {
+    setRhythmSession(session);
+    setModal('rhythm');
   };
+  const applyRhythm = (rhythm: LiveRhythm | null) => {
+    if (rhythmSession === null) {
+      if (rhythm) patch(rhythmDraftOf(rhythm));
+    } else if (selectedSession) {
+      const { rhythm: _previous, ...window } = selectedSession;
+      const standard = parseRhythmDraft(draft);
+      const next = rhythm && !(standard && sameRhythm(rhythm, standard)) ? { ...window, rhythm } : window;
+      patch({ week: draft.week.map((sessions, i) => i === openDay
+        ? sessions.map((w, j) => j === rhythmSession ? next : w) : sessions) });
+    }
+    setModal('none');
+  };
+
   const avatar = useAppState(s => s.avatar);
 
   return (
@@ -279,11 +291,12 @@ export function SettingsPage() {
             <div className={'settings-tab-content' + (stab === 'day' ? ' active' : '')} data-tab-content="day">
               <div className="layout routine">
                 <div className="stack">
-                  <RhythmSettings className={secao('st-sec-rhythm')} draft={draft} patch={patch} onFit={() => { setFitSession(null); setModal('fit'); }} />
-                  <section className="paper">
+                  <section id="st-sec-windows" className={secao('st-sec-windows') + ' paper week-card'}>
                     <header className="sectionhead"><span className="iconbox"><SettingsIcon name="calendar" /></span>
-                      <div><h2>Horários de estudo</h2><p>Quando o Study Pets pode programar seus blocos.</p></div>
+                      <div><h2>Rotina semanal</h2><p>Escolha um dia para definir seus horários de estudo ou trabalho.</p></div>
                     </header>
+                    <WeekDayEditor day={openDay} week={draft.week} onDay={setOpenDay}
+                      onWeek={week => patch({ week })} onEditRhythm={editRhythm} />
                     <div className={'row ' + secao('st-sec-daymode')} id="st-sec-daymode">
                       <div><b>Modo padrão</b><small>Aplicado na hora aos novos dias.</small></div>
                       <div className="seg" id="cfg-day-mode">
@@ -294,29 +307,12 @@ export function SettingsPage() {
                         ))}
                       </div>
                     </div>
-                    {/* A semana é o editor da rotina (a 2A): cada dia com as sessões dele, folga
-                        em qualquer dia. Toque num dia e ele abre ali mesmo. */}
-                    <WeekPreview
-                      cfg={cfgPreview}
-                      sectionClass={secao('st-sec-windows')}
-                      edit={{
-                        open: openDay,
-                        onOpen: setOpenDay,
-                        panel: (
-                          <WeekDayEditor
-                            day={openDay}
-                            draft={draft}
-                            onWeek={(week) => patch({ week })}
-                            onFit={(i) => { setFitSession(i); setModal('fit'); }}
-                          />
-                        ),
-                      }}
-                    />
                   </section>
                   <div className={secao('st-sec-preview')} id="st-sec-preview">
                     <div className="st-section-head"><div className="st-section-title">{t.summary.titleOn[openDay]}</div></div>
                     <ConfigPreview cfg={cfgDoDia} rest={cfgDoDia.studyWindows.length === 0} />
                   </div>
+                  <WeekPreview cfg={cfgPreview} sectionClass={secao('st-sec-week')} />
                   <div className={secao('st-sec-period')} id="st-sec-period">
                     <div className="st-section-head"><div className="st-section-title">{t.period.title}</div></div>
                     <div className="st-section-desc">{t.period.desc}</div>
@@ -339,7 +335,7 @@ export function SettingsPage() {
                   <CalendarImportSection highlight={focus === 'calendar'} />
                 </div>
                 <aside className="stack">
-                  <CyclePreview draft={draft} />
+                  <CyclePreview draft={draft} className={secao('st-sec-rhythm')} onEdit={() => editRhythm(null)} />
                   <section className={'paper goal ' + secao('st-sec-goal')} id="st-sec-goal">
                     <header className="sectionhead"><span className="iconbox peach"><SettingsIcon name="target" /></span><h2>{t.goal.title}</h2></header>
                     <label htmlFor="cfg-daily-study-min">Tempo de estudo por dia</label>
@@ -519,23 +515,10 @@ export function SettingsPage() {
             <button type="button" className="save-btn" disabled={!dirty || !!invalidRhythm} onClick={save}>Salvar alterações</button>
           </div>
         </div>
+        {open && modal === 'rhythm' && <RhythmEditor draft={draft} session={selectedSession} day={openDay}
+          cfg={cfgDoDia} dayKey={dataDoDia} onApply={applyRhythm} onClose={() => setModal('none')} />}
       </div>
 
-      <FitStudyModal
-        open={modal === 'fit'}
-        cfgBase={cfgDoDia}
-        dayKey={dataDoDia}
-        session={sessaoDoEncaixe}
-        onApply={(pomo, short, long) => {
-          if (sessaoDoEncaixe && fitSession !== null) {
-            const v = { pomo: String(pomo), shortBreak: String(short), longBreak: String(long) };
-            const dia = draft.week[openDay] ?? [];
-            const week = draft.week.map((l, d) => (d === openDay ? dia.map((w, j) => (j === fitSession ? withWindowRhythm(w, v) : w)) : l));
-            patch({ week });
-          } else patch({ pomo: String(pomo), shortBreak: String(short), longBreak: String(long) });
-        }}
-        onClose={() => setModal('none')}
-      />
       <CancelSessionModal open={modal === 'cancel'} onClose={() => setModal('none')} onDone={close} />
       <DeleteAccountModal open={modal === 'delete'} onClose={() => setModal('none')} onDone={close} />
     </>

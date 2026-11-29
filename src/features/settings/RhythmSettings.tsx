@@ -1,4 +1,7 @@
-import { Fragment } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { rhythmDraftOf, parseRhythmDraft, type RhythmDraft } from '../../domain/dayRhythm';
+import type { DateKey, LiveRhythm, PlannerConfig, StudyWindow } from '../../domain/types';
+import { FitStudySuggestions } from './FitStudySuggestions';
 import { formatCompact, type ConfigDraft } from '../../domain/settings';
 import { strings } from '../../shared/strings';
 
@@ -23,11 +26,16 @@ export function SettingsIcon({ name }: { name: keyof typeof paths }) {
   return <svg className="st-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-export function rhythmError(draft: ConfigDraft): string | undefined {
+function fieldError(draft: RhythmDraft): string | undefined {
   for (const { key, min, max, label } of fields) {
     const value = Number(draft[key]);
-    if (!Number.isInteger(value) || value < min || value > max) return label + ' deve ficar entre ' + min + ' e ' + max + ' min.';
+    if (!/^\d+$/.test(draft[key]) || !Number.isInteger(value) || value < min || value > max) return label + ' deve ficar entre ' + min + ' e ' + max + ' min.';
   }
+}
+
+export function rhythmError(draft: ConfigDraft): string | undefined {
+  const error = fieldError(draft);
+  if (error) return error;
   // O pomodoro próprio de uma sessão segue as mesmas faixas do card — em qualquer dia da semana.
   for (const [d, dia] of draft.week.entries()) {
     for (const w of dia) {
@@ -40,48 +48,82 @@ export function rhythmError(draft: ConfigDraft): string | undefined {
   }
 }
 
-export function RhythmSettings({ draft, patch, onFit, className }: {
+interface EditorProps {
   draft: ConfigDraft;
-  patch: (values: Partial<ConfigDraft>) => void;
-  onFit: () => void;
-  className: string;
-}) {
-  return <section id="st-sec-rhythm" className={className + ' paper'}>
+  session?: StudyWindow;
+  day: number;
+  cfg: PlannerConfig;
+  dayKey: DateKey;
+  onApply: (v: LiveRhythm | null) => void;
+  onClose: () => void;
+}
+
+export function RhythmEditor({ draft, session, day, cfg, dayKey, onApply, onClose }: EditorProps) {
+  const [values, setValues] = useState<RhythmDraft>(() => session?.rhythm ? rhythmDraftOf(session.rhythm) : {
+    pomo: draft.pomo, shortBreak: draft.shortBreak, longBreak: draft.longBreak,
+  });
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const error = fieldError(values);
+  const parsed = parseRhythmDraft(values);
+  const sessionIndex = session ? cfg.studyWindows?.findIndex(w => w.start === session.start && w.end === session.end) : undefined;
+  const canFit = session ? sessionIndex !== undefined && sessionIndex >= 0 : cfg.studyWindows?.some(w => !w.rhythm);
+  const dayName = strings.settings.week.daysLong[day];
+
+  return <dialog ref={ref} className="rhythm-dialog" aria-labelledby="rhythm-title" aria-describedby="rhythm-scope"
+    onCancel={onClose}>
     <header className="sectionhead"><span className="iconbox"><SettingsIcon name="timer" /></span>
-      <div><h2>Ritmo Pomodoro</h2><p>Defina a duração do estudo e das pausas.</p></div>
+      <div><h2 id="rhythm-title">{session ? 'Pomodoro desta sessão' : 'Pomodoro padrão'}</h2>
+        <p id="rhythm-scope">{session ? `${dayName} · ${session.start}–${session.end}` : 'Vale para todos os horários que seguem o padrão.'}</p>
+      </div>
     </header>
     <div className="durations">{fields.map(({ key, id, label, min, max, step, color }) => {
-      const value = Number(draft[key]);
+      const value = Number(values[key]);
       return <div className={'duration ' + color} key={key}>
         <label htmlFor={id}><i />{label}</label>
-        <div className="val"><input type="number" id={id} min={min} max={max} step="1" value={draft[key]}
-          onChange={e => patch({ [key]: e.target.value })} /><span>min</span></div>
+        <div className="val"><input type="number" id={id} min={min} max={max} step="1" value={values[key]}
+          onChange={e => setValues({ ...values, [key]: e.target.value })} /><span>min</span></div>
         <div className="steps">{([-1, 1] as const).map(dir => (
           <button key={dir} type="button" aria-label={(dir < 0 ? 'Diminuir ' : 'Aumentar ') + label.toLowerCase()}
             disabled={dir < 0 ? value <= min : value >= max}
-            onClick={() => patch({ [key]: String(Math.max(min, Math.min(max, (value || min) + dir * step))) })}>
+            onClick={() => setValues({ ...values, [key]: String(Math.max(min, Math.min(max, (value || min) + dir * step))) })}>
             {dir < 0 ? '−' : '+'}
           </button>
         ))}</div>
       </div>;
     })}</div>
-    <button type="button" className="fit-study-btn quiet wide" title={strings.settings.rhythm.fitHint}
-      onClick={onFit} disabled={!!rhythmError(draft)}><SettingsIcon name="adjust" />Encaixar estudo na minha janela</button>
-  </section>;
+    {error && <p role="status" className="rhythm-error">{error}</p>}
+    {canFit && !error && <details className="week-copy-panel rhythm-fit">
+      <summary>Encaixar blocos no horário</summary>
+      <p>{session ? `Sugestões para ${session.start}–${session.end}.` : `Sugestões para o padrão com base nos horários de ${dayName!.toLowerCase()}.`}</p>
+      <FitStudySuggestions key={JSON.stringify(values)} cfg={cfg} dayKey={dayKey}
+        session={sessionIndex} values={values} onApply={onApply} />
+    </details>}
+    {session?.rhythm && <button type="button" className="week-text-btn rhythm-reset"
+      onClick={() => onApply(null)}>Voltar ao Pomodoro padrão</button>}
+    <footer>
+      <button type="button" className="reset-btn" onClick={onClose}>Cancelar</button>
+      <button type="button" id="apply-rhythm" className="save-btn" disabled={!!error || !parsed} onClick={() => { if (parsed) onApply(parsed); }}>Aplicar</button>
+    </footer>
+  </dialog>;
 }
 
-export function CyclePreview({ draft }: { draft: ConfigDraft }) {
+export function CyclePreview({ draft, className, onEdit }: { draft: ConfigDraft; className: string; onEdit: () => void }) {
   const focus = Number(draft.pomo), short = Number(draft.shortBreak), long = Number(draft.longBreak);
-  const valid = !rhythmError(draft);
-  return <article className="cycle">
-    <div className="cycle-top"><span className="smallcap">Prévia do ritmo</span><SettingsIcon name="layers" /></div>
-    <h2>Um ciclo de estudo</h2>
+  const valid = !fieldError(draft);
+  return <article className={className + ' cycle paper'} id="st-sec-rhythm">
+    <h2>Pomodoro padrão</h2>
     <div className="shelf" aria-hidden="true"><div className="sun" /><div className="books"><i /><i /><i /><img src="idle/pets/cat/0.png" alt="" /></div><div className="vase"><i /><i /><i /></div><div className="shelfline" /></div>
-    <div className="cycle-total"><strong>{valid ? formatCompact(4 * focus + 3 * short + long) : '—'}</strong><span>por ciclo completo</span></div>
+    <div className="cycle-total"><strong>{valid ? formatCompact(4 * focus + 3 * short + long) : '—'}</strong><span>por ciclo de 4 blocos</span></div>
     {valid && <div className="bars" aria-hidden="true">{[1, 2, 3, 4].map(n => <Fragment key={n}>
       <i className="focus" style={{ flexGrow: focus }} /><i className={n === 4 ? 'long' : 'short'} style={{ flexGrow: n === 4 ? long : short }} />
     </Fragment>)}</div>}
-    <p className="legend"><i />Foco <i />Pausa curta <i />Pausa longa</p>
-    <p className="cycle-note">A pausa longa vem depois do quarto bloco de foco.</p>
+    <dl className="rhythm-legend">{fields.map(f => <div key={f.key} className={f.color}>
+      <dt>{f.label}</dt><dd>{draft[f.key]} min</dd></div>)}</dl>
+    <button type="button" id="edit-default-rhythm" className="we-act" aria-haspopup="dialog" onClick={onEdit}>Editar padrão</button>
   </article>;
 }

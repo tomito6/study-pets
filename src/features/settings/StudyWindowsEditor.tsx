@@ -1,10 +1,3 @@
-// Uma linha por janela: início → fim, duração à direita, ✕ pra remover. Com `rhythms`, cada
-// janela ganha embaixo do horário os três números do pomodoro dela (2026-11-29, a 1A de
-// prototypes/semana-e-ritmos.html: "cada sessão carrega os três números logo embaixo do
-// horário, na mesma caixa de campo que o ritmo já usa"). Quem monta decide quando mostrar:
-// com uma janela só, o ritmo dela é o do card (Configurações) ou o do bloco "Ritmo do pomodoro"
-// (Estrutura do dia), e três campos a mais só repetiriam os mesmos números.
-
 import type { RhythmDraft } from '../../domain/dayRhythm';
 import { formatWindowDuration, nextWindowAfter, windowMinutes } from '../../domain/settings';
 import type { StudyWindow } from '../../domain/types';
@@ -16,8 +9,6 @@ const t = strings.settings.windows;
 /** O ritmo de uma janela no editor: os três campos como a pessoa digita. */
 export interface WindowRhythmRow {
   value: RhythmDraft;
-  /** `true`: a janela segue o ritmo padrão (os números aparecem apagados; mexer neles dá um ritmo só dela). `false`: tem um próprio, e ganha o ↺. Ausente: nenhum dos dois (o modal do dia). */
-  inherited?: boolean;
   /** Já é fato (a sessão de hoje que já acabou, ou uma corrida): só pra ler. */
   locked?: boolean;
 }
@@ -29,17 +20,15 @@ interface Props {
   id?: string;
   /** O ritmo de cada janela, alinhado com `windows`. Ausente = sem os três números. */
   rhythms?: WindowRhythmRow[];
-  /** `null` = a janela volta a seguir o padrão (o ↺, só nas que têm ritmo próprio). */
-  onRhythm?: (i: number, value: RhythmDraft | null) => void;
-  /** O 🎯 de cada sessão: encaixar o pomodoro dela no horário dela. Só as Configurações dão. */
-  onFit?: (i: number) => void;
+  onRhythm?: (i: number, value: RhythmDraft) => void;
+  onEditRhythm?: (i: number) => void;
   /** Apagar a última sessão deixa a lista vazia (no editor da semana, isso é folga). */
   allowEmpty?: boolean;
 }
 
 const RHYTHM_FIELDS = ['pomo', 'shortBreak', 'longBreak'] as const;
 
-export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhythms, onRhythm, onFit, allowEmpty }: Props) {
+export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhythms, onRhythm, onEditRhythm, allowEmpty }: Props) {
   const update = (i: number, patch: Partial<StudyWindow>) =>
     onChange(windows.map((w, j) => (j === i ? { ...w, ...patch } : w)));
   const remove = (i: number) => {
@@ -64,8 +53,15 @@ export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhyt
               {mins === null ? '' : bad ? t.endBeforeStart : formatWindowDuration(mins)}
             </span>
             <button type="button" className="sw-del" title={t.remove} onClick={() => remove(i)}>✕</button>
+            {onEditRhythm && (
+              <button type="button" className="session-rhythm" aria-haspopup="dialog"
+                aria-label={`Editar Pomodoro das ${w.start} às ${w.end}`} onClick={() => onEditRhythm(i)}>
+                {w.rhythm ? `Ritmo próprio · ${w.rhythm.pomo}/${w.rhythm.shortBreak}/${w.rhythm.longBreak} min` : 'Pomodoro padrão'}
+                <span aria-hidden="true">›</span>
+              </button>
+            )}
             {rhythms?.[i] && (
-              <div className={'sw-rhythm' + (rhythms[i]!.inherited ? ' inherit' : '') + (rhythms[i]!.locked ? ' locked' : '')} title={rhythms[i]!.locked ? t.rhythmLocked : undefined}>
+              <div className={'sw-rhythm' + (rhythms[i]!.locked ? ' locked' : '')} title={rhythms[i]!.locked ? t.rhythmLocked : undefined}>
                 {RHYTHM_FIELDS.map((f) => (
                   <label className={'swr swr-' + f} key={f}>
                     <input
@@ -81,12 +77,6 @@ export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhyt
                     <span>{t.rhythmField[f]}</span>
                   </label>
                 ))}
-                {onFit && !rhythms[i]!.locked && (
-                  <button type="button" className="swr-fit" title={t.rhythmFit(w.start, w.end)} aria-label={t.rhythmFit(w.start, w.end)} disabled={bad || mins === null} onClick={() => onFit(i)}>🎯</button>
-                )}
-                {rhythms[i]!.inherited === false && !rhythms[i]!.locked && onRhythm && (
-                  <button type="button" className="swr-reset" title={t.rhythmReset} aria-label={t.rhythmReset} onClick={() => onRhythm(i, null)}>↺</button>
-                )}
               </div>
             )}
           </div>

@@ -490,7 +490,7 @@ export const strings = {
         },
         'set-rhythm': {
           title: 'Ritmo do pomodoro',
-          body: 'Quanto dura um estudo, a pausa curta e a longa. É daqui que sai o tamanho de cada bloco do seu dia — e dá pra chegar nesta seção direto pelo "🕘 Estrutura do dia".',
+          body: 'O padrão define a duração do foco e das pausas. Para usar outro ritmo em um horário, toque no Pomodoro daquela sessão.',
         },
         'set-preview': {
           title: 'Como fica o dia',
