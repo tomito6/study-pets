@@ -1,115 +1,69 @@
-// O dia aberto no editor da semana (Configurações → Estrutura da rotina; 2026-11-29, a 2A de
-// prototypes/semana-e-ritmos.html, pedido do Tomi: "a brisa de ter cada dia da semana editável").
-//
-// As sessões do dia são as linhas da 1A, agora sempre com o pomodoro embaixo — com uma sessão
-// só também, senão um sábado curto não teria como ter o ritmo dele. "+ Sessão", "🌴 Folga" (dia
-// sem sessão) e "Copiar pra" os outros seis dias, um por um ou "Todos"; o dia que já está igual
-// aparece marcado.
-
-import type { RhythmDraft } from '../../domain/dayRhythm';
-import type { ConfigDraft } from '../../domain/settings';
-import type { LiveRhythm, StudyWindow } from '../../domain/types';
 import { sameSessions } from '../../domain/weekRoutine';
+import type { StudyWindow } from '../../domain/types';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 import { StudyWindowsEditor, appendWindow } from './StudyWindowsEditor';
-import type { WindowRhythmRow } from './StudyWindowsEditor';
 
 const t = strings.settings.week;
 
 interface Props {
-  /** O dia aberto: 0 = segunda … 6 = domingo. */
   day: number;
-  draft: ConfigDraft;
+  week: StudyWindow[][];
+  onDay: (day: number) => void;
   onWeek: (week: StudyWindow[][]) => void;
-  /** O 🎯 de uma sessão do dia aberto. */
-  onFit: (session: number) => void;
+  onEditRhythm: (session: number) => void;
 }
 
-export function WeekDayEditor({ day, draft, onWeek, onFit }: Props) {
-  const week = draft.week;
-  const list = week[day] ?? [];
-  const setDay = (l: StudyWindow[]) => onWeek(week.map((x, j) => (j === day ? l : x)));
-  const copyTo = (j: number) => {
-    onWeek(week.map((x, k) => (k === j ? list.map(copyWindow) : x)));
-    showToast(t.copied(t.daysLong[j]!));
-  };
-  // A rotina de um dia só continua sendo o caso mais comum: mudar o fim pra 17h em todo dia
-  // não pode custar seis toques.
-  const allSame = week.every((l) => sameSessions(l, list));
-  const copyAll = () => {
-    onWeek(week.map((x, k) => (k === day ? x : list.map(copyWindow))));
-    showToast(t.copiedAll);
+export function WeekDayEditor({ day, week, onDay, onWeek, onEditRhythm }: Props) {
+  const sessions = week[day]!;
+  const weekdays = [0, 1, 2, 3, 4];
+  const allDays = week.map((_, i) => i);
+  const setDay = (next: StudyWindow[]) => onWeek(week.map((s, i) => i === day ? next : s));
+  const matches = (days: number[]) => days.every(i => sameSessions(week[i]!, sessions));
+  const copyTo = (days: number[], message: string) => {
+    onWeek(week.map((s, i) => i !== day && days.includes(i)
+      ? sessions.map(w => w.rhythm ? { ...w, rhythm: { ...w.rhythm } } : { ...w })
+      : s));
+    showToast(message);
   };
 
-  return (
-    <div className="we-panel" id="week-day-editor" data-day={day}>
-      <StudyWindowsEditor
-        windows={list}
-        allowEmpty
-        onChange={setDay}
-        rhythms={list.map((w) => windowRhythmRow(w, draft))}
-        onRhythm={(i, v) => setDay(list.map((w, j) => (j === i ? withWindowRhythm(w, v) : w)))}
-        onFit={onFit}
-      />
-      <div className="we-acts">
-        <button type="button" className="we-act" id="week-add-session" onClick={() => setDay(appendWindow(list))}>{t.addSession}</button>
-        {list.length > 0 && (
-          <button type="button" className="we-act rest" id="week-rest" onClick={() => setDay([])}>{t.restButton}</button>
-        )}
-      </div>
-      <div className="we-copy" id="week-copy">
-        <span>{t.copyTo}</span>
-        {week.map((l, j) => {
-          if (j === day) return null;
-          const same = sameSessions(l, list);
-          return (
-            <button
-              type="button"
-              key={j}
-              data-day={j}
-              className={same ? 'same' : ''}
-              aria-pressed={same}
-              title={same ? t.copySame(t.daysLong[j]!) : undefined}
-              onClick={() => { if (!same) copyTo(j); }}
-            >
-              {t.days[j]}{same && ' ✓'}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          data-day="all"
-          className={'we-all' + (allSame ? ' same' : '')}
-          aria-pressed={allSame}
-          onClick={() => { if (!allSame) copyAll(); }}
-        >
-          {t.copyAll}{allSame && ' ✓'}
-        </button>
-      </div>
+  return <>
+    <div className="week-days" role="group" aria-label="Dia da rotina">
+      {week.map((s, i) => <button type="button" key={i} data-day={i}
+        aria-label={t.daysLong[i] + (s.length ? '' : ', folga')} aria-pressed={day === i}
+        aria-controls="week-day-editor" onClick={() => onDay(i)}>
+        {t.days[i]}<i className={s.length ? 'scheduled' : ''} aria-hidden="true" />
+      </button>)}
     </div>
-  );
-}
-
-const copyWindow = (w: StudyWindow): StudyWindow => (w.rhythm ? { ...w, rhythm: { ...w.rhythm } } : { ...w });
-
-// ---------------------------------------------------------------- o pomodoro de cada sessão
-
-const asText = (n: number): string => (Number.isFinite(n) ? String(n) : '');
-const asNumber = (s: string): number => (/^\d+$/.test(s.trim()) ? parseInt(s, 10) : NaN);
-
-/** A linha de ritmo de uma sessão: o dela, ou o do card (apagado) enquanto ela segue o padrão. */
-export function windowRhythmRow(w: StudyWindow, draft: ConfigDraft): WindowRhythmRow {
-  if (!w.rhythm) return { value: { pomo: draft.pomo, shortBreak: draft.shortBreak, longBreak: draft.longBreak }, inherited: true };
-  return { value: { pomo: asText(w.rhythm.pomo), shortBreak: asText(w.rhythm.shortBreak), longBreak: asText(w.rhythm.longBreak) }, inherited: false };
-}
-
-/** Mexer num número dá à sessão um ritmo só dela; o ↺ (`null`) a devolve pro card. */
-export function withWindowRhythm(w: StudyWindow, v: RhythmDraft | null): StudyWindow {
-  if (!v) {
-    const { rhythm: _padrao, ...janela } = w;
-    return janela;
-  }
-  const rhythm: LiveRhythm = { pomo: asNumber(v.pomo), shortBreak: asNumber(v.shortBreak), longBreak: asNumber(v.longBreak) };
-  return { ...w, rhythm };
+    <div id="week-day-editor" key={day} data-day={day}>
+      <div className="week-day-head">
+        <h3>{t.daysLong[day]}</h3>
+        {sessions.length > 0 && <button type="button" className="week-text-btn" id="week-rest"
+          onClick={() => setDay([])}>Marcar folga</button>}
+      </div>
+      {sessions.length === 0 && <p className="week-rest-note">Dia de folga</p>}
+      <StudyWindowsEditor id="cfg-windows" windows={sessions} allowEmpty onChange={setDay} onEditRhythm={onEditRhythm} />
+      <button type="button" className="we-act" id="week-add-session" onClick={() => setDay(appendWindow(sessions))}>+ Adicionar horário</button>
+      <details className="week-copy-panel">
+        <summary>Repetir em outros dias</summary>
+        <div id="week-copy" className="we-copy">
+          <p>Copiar {sessions.length ? 'os horários e ritmos' : 'a folga'} de {t.daysLong[day]!.toLowerCase()} para</p>
+          <div className="week-copy-groups">
+            <button type="button" data-day="weekdays" disabled={matches(weekdays)}
+              onClick={() => copyTo(weekdays, 'Rotina copiada de segunda a sexta')}>Segunda a sexta</button>
+            <button type="button" data-day="all" disabled={matches(allDays)}
+              onClick={() => copyTo(allDays, t.copiedAll)}>Todos os dias</button>
+          </div>
+          <div className="week-copy-days">
+            {allDays.filter(i => i !== day).map(i => {
+              const same = matches([i]);
+              return <button type="button" key={i} data-day={i} disabled={same}
+                aria-label={same ? t.copySame(t.daysLong[i]!) : 'Copiar para ' + t.daysLong[i]}
+                onClick={() => copyTo([i], t.copied(t.daysLong[i]!))}>{t.days[i]}{same && ' ✓'}</button>;
+            })}
+          </div>
+        </div>
+      </details>
+    </div>
+  </>;
 }
