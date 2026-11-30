@@ -114,9 +114,7 @@ export const strings = {
     todayNone: 'Hoje: —',
     todayPending: (xp: number, coins: number) => `Hoje: +${xp} XP · +${coins} 🪙`,
     todayClosed: '✓ Hoje encerrado',
-    /** O dia visível não é hoje — a linha que só aparece nesse caso, e a volta. */
-    otherDay: (dia: string, data: string) => `📅 Você está olhando ${dia}, ${data}`,
-    goToday: 'Ir pra hoje →',
+    goToday: 'Voltar para hoje',
     stats: { estudos: 'Estudos', pausas: 'Pausas', semana: 'Semana' },
     weekChecks: (n: number) => `${n} ✓`,
     weekOption: (n: number, start: string, end: string) => `Semana ${n}  ·  ${start} – ${end}`,

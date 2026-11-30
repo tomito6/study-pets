@@ -14,7 +14,7 @@ import { isChecked, isDayClosed } from '../../domain/checks';
 import type { DragAnchor, DragField } from '../../domain/eventDrag';
 import { rangeOf } from '../../domain/groups';
 import { getLevelPct } from '../../domain/progression';
-import { dateFromKey, dk, timeToMins } from '../../domain/time';
+import { dk, timeToMins } from '../../domain/time';
 import { canStartBlock } from '../../domain/timer';
 import type { Stats } from '../../domain/stats';
 import type { DateKey, StudyBlock, StudyGroup } from '../../domain/types';
@@ -126,6 +126,7 @@ interface PickerProps {
 function WeekDayPicker({ weeks, week, day, wide, mode, onMode, weekMode, todayKey }: PickerProps) {
   const checksByDay = useAppState((s) => s.checks);
   const current = weeks[week - 1];
+  const outsideThisWeek = current && (todayKey < dk(current.start) || todayKey > dk(current.end));
   return (
     <>
       <div className="week-row">
@@ -134,6 +135,9 @@ function WeekDayPicker({ weeks, week, day, wide, mode, onMode, weekMode, todayKe
             <option key={w.n} value={w.n}>{t.weekOption(w.n, fmtDay(w.start), fmtDay(w.end))}</option>
           ))}
         </select>
+        {outsideThisWeek && (
+          <button type="button" className="week-today" aria-label={t.goToday} onClick={() => viewToday()}>{t.side.today}</button>
+        )}
         <div className="view-mode" id="view-mode">
           <button className={'vm-btn' + (mode === 'day' ? ' on' : '')} id="view-day" onClick={() => onMode('day')}>{t.view.day}</button>
           <button className={'vm-btn' + (mode === 'week' ? ' on' : '')} id="view-week" onClick={() => onMode('week')}>{t.view.week}</button>
@@ -144,15 +148,19 @@ function WeekDayPicker({ weeks, week, day, wide, mode, onMode, weekMode, todayKe
           {t.days.map((label, i) => {
             const d = current ? new Date(current.start) : new Date();
             d.setDate(d.getDate() + i);
-            const done = Object.keys(checksByDay[dk(d)] ?? {}).length;
+            const key = dk(d);
+            const isToday = !!current && key === todayKey;
+            const done = Object.keys(checksByDay[key] ?? {}).length;
             return (
               <button
                 key={label}
-                className={'day-tab' + (i === day ? ' active' : '') + (done > 0 ? ' has-progress' : '') + (current && dk(d) === todayKey ? ' today' : '')}
+                className={'day-tab' + (i === day ? ' active' : '') + (done > 0 ? ' has-progress' : '') + (isToday ? ' today' : '')}
+                aria-current={isToday ? 'date' : undefined}
+                aria-pressed={i === day}
                 onClick={() => setDay(i)}
               >
-                {label}
-                {wide && <b className="day-num">{d.getDate()}</b>}
+                {wide && label}
+                <time dateTime={key} className={wide ? 'day-num' : undefined}>{wide ? d.getDate() : label}</time>
                 <span className="dot" />
               </button>
             );
@@ -160,28 +168,6 @@ function WeekDayPicker({ weeks, week, day, wide, mode, onMode, weekMode, todayKe
         </div>
       )}
     </>
-  );
-}
-
-/**
- * "Você está olhando outro dia" — e o caminho de volta.
- *
- * As abas dos dias diziam qual está **selecionada**, nunca qual é **hoje**: quem
- * clicava numa aba antiga e esquecia via um plano que parecia o de hoje, sem
- * "🕘 Janelas do dia" nem "✓ Encerrar o dia" (os dois só existem no dia de hoje) e
- * sem nada explicando a ausência. A marca na aba (`.day-tab.today`) resolve dentro
- * da semana visível; esta linha resolve também fora dela, onde aba de hoje não
- * existe — e é a única que oferece a volta.
- *
- * Só aparece quando o dia visível não é hoje: no estado normal ela não ocupa nada.
- */
-function OtherDayNote({ viewKey, todayKey, dayLabel }: { viewKey: DateKey; todayKey: DateKey; dayLabel: string }) {
-  if (viewKey === todayKey) return null;
-  return (
-    <div className="other-day" id="other-day">
-      <span>{t.otherDay(dayLabel, fmtDay(dateFromKey(viewKey)))}</span>
-      <button className="other-day-go" id="other-day-go" onClick={() => viewToday()}>{t.goToday}</button>
-    </div>
   );
 }
 
@@ -457,7 +443,6 @@ export function PlanTab() {
       <WeekDayPicker weeks={weeks} week={week} day={day} wide={wide} mode={mode} onMode={setMode} weekMode={weekMode} todayKey={todayKey} />
       {!weekMode && (
         <>
-      <OtherDayNote viewKey={viewKey} todayKey={todayKey} dayLabel={t.days[day]} />
       <div className="plan-day-head">
       <h1 className="plan-day-title" id="plan-day-title">{dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)}</h1>
       <div className="day-events-bar">

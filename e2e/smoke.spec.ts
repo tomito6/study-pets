@@ -72,7 +72,7 @@ test.describe('Plano aprovado no Sites', () => {
     await page.locator('#day-tabs .day-tab').nth(3).click();
     await expect(page.locator('#plan-day-title')).toHaveText('Quinta, 3 de setembro');
     await expect(page.locator('#agora-start')).toHaveCount(0);
-    await page.locator('#other-day-go').click();
+    await page.locator('.day-tab[aria-current=date]').click();
     await expect(page.locator('#agora-start')).toBeVisible();
     await page.locator('#view-week').click();
     await expect(page.locator('#agora-start')).toHaveCount(0);
@@ -3134,45 +3134,36 @@ test.describe('Study Pets — smoke', () => {
     expect(erros).toEqual([]);
   });
 
-  // PENDENCIAS "qual aba é hoje" (a metade que sobrou da meia-noite): as abas dos dias diziam qual está
-  // SELECIONADA, nunca qual é HOJE. Quem clicava numa aba antiga e esquecia via um
-  // plano que parecia o de hoje — sem "🕘 Janelas do dia", sem "✓ Encerrar o dia" e
-  // sem nada explicando a ausência. Agora a aba de hoje tem marca (dentro da semana
-  // visível) e, quando o dia visível não é hoje, uma linha diz isso e oferece a volta
-  // (que é a única metade que funciona também em OUTRA semana, onde aba de hoje não há).
-  test('63. a aba de hoje tem marca, e quem está olhando outro dia tem o caminho de volta', async ({ page }) => {
+  test('63. hoje fica sublinhado ao trocar de dia e continua acessível a partir de outra semana', async ({ page }) => {
     const erros = vigiarErros(page);
     await abrirApp(page);
     await page.locator('#tour-skip').click();
-    await expect(page.locator('#tour-balloon')).toBeHidden();
-
-    // Em hoje: a marca está na mesma aba que está selecionada, e a linha não existe.
-    await expect(page.locator('.day-tab.today')).toContainText('Qua');
-    await expect(page.locator('.day-tab.today')).toHaveClass(/active/);
-    await expect(page.locator('#other-day')).toHaveCount(0);
-
-    // Outro dia da mesma semana: a linha aparece com o dia que está na tela, e a
-    // marca de hoje continua na quarta — agora sem o preenchimento da selecionada.
-    await page.locator('.day-tab', { hasText: 'Sex' }).click();
-    await expect(page.locator('#other-day')).toContainText('Sex');
-    await expect(page.locator('.day-tab.today')).toContainText('Qua');
-    await expect(page.locator('.day-tab.today')).not.toHaveClass(/active/);
-
-    // A volta, que antes não existia em lugar nenhum.
-    await page.locator('#other-day-go').click();
-    await expect(page.locator('#other-day')).toHaveCount(0);
-    await expect(page.locator('.day-tab.active')).toContainText('Qua');
-
-    // Em OUTRA semana nenhuma aba é hoje — e é exatamente aí que só a linha resolve.
-    const semanas = page.locator('#week-select option');
-    if (await semanas.count() > 1) {
-      const outra = await semanas.nth(1).getAttribute('value');
-      await page.locator('#week-select').selectOption(outra!);
-      await expect(page.locator('.day-tab.today')).toHaveCount(0);
-      await expect(page.locator('#other-day')).toBeVisible();
-      await page.locator('#other-day-go').click();
-      await expect(page.locator('.day-tab.today')).toHaveClass(/active/);
+    const hoje = page.locator('#day-tabs button[aria-current="date"]');
+    const voltar = page.getByRole('button', { name: 'Voltar para hoje' });
+    for (const width of [390, 1484]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(hoje).toHaveAttribute('aria-pressed', 'true');
+      await expect(hoje.locator('time')).toHaveAttribute('datetime', '2026-09-02');
+      await expect(hoje.locator('time')).toHaveCSS('text-decoration-line', 'underline');
+      const sexta = page.locator('.day-tab', { hasText: 'Sex' });
+      await sexta.click();
+      await expect(sexta).toHaveAttribute('aria-pressed', 'true');
+      await expect(sexta.locator('time')).toHaveCSS('text-decoration-line', 'none');
+      await expect(hoje).toHaveAttribute('aria-pressed', 'false');
+      await expect(hoje.locator('time')).toHaveCSS('text-decoration-line', 'underline');
+      await expect(page.getByText(/Você está olhando/)).toHaveCount(0);
+      await expect(voltar).toHaveCount(0);
+      await hoje.click();
+      await expect(hoje).toHaveAttribute('aria-pressed', 'true');
     }
+    const seletor = page.locator('#week-select');
+    const atual = Number(await seletor.inputValue());
+    await seletor.selectOption(String(atual + 1));
+    await expect(hoje).toHaveCount(0);
+    await voltar.click();
+    await expect(seletor).toHaveValue(String(atual));
+    await expect(hoje).toHaveAttribute('aria-pressed', 'true');
+    await expect(voltar).toHaveCount(0);
     expect(erros).toEqual([]);
   });
 
