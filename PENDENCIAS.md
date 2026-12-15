@@ -223,6 +223,59 @@ acompanha o bloco que deslizou, `remapChecksForPause`) e a troca pro ao vivo (a 
 
 Medir primeiro: reproduzir as três portas em `dev:teste` e escrever o teste que falha.
 
+## 8. O foco em espera sai sozinho quando o estudo começa
+
+O Tomi, em 2026-12-15: "quando eu tenho 3 minutos até o estudo começar, mas já entro no modo foco, por
+alguma razão quando esses 3 minutos passam o site tá saindo do modo foco. Faça com que continue
+automaticamente pro modo foco de estudos."
+
+**O que deveria acontecer** (CLAUDE.md, "Modo foco"): o foco aberto antes da hora fica **em espera**
+(contagem até o início) e vira o pomodoro normal sozinho quando o relógio chega lá, sem clique nenhum. O
+caso simples tem teste — o e2e **19** abre o Estudo 4 às 10:10 e confere que às 10:30 ele está rodando com o
+foco aberto. Lido o código (`reconcileTimer`, `runBlock` e `closeFocus` em `application/timer.ts`), nada
+fecha o foco na virada de espera pra rodando; o `closeFocus` até recusa em espera. Então o caso do Tomi passa
+por um caminho que o teste não pega. **Não reproduzido ainda.**
+
+**Perguntar antes de caçar**, porque a resposta separa as causas:
+
+1. Quando "sai do foco", o relógio continua na barra ("Em andamento"), ou o timer some inteiro? Barra
+   rodando = alguém fechou só o overlay. Some tudo = o timer foi parado, ou a página recarregou (reload perde
+   o timer; o PWA com `autoUpdate` recarrega quando um deploy novo chega).
+2. Onde: celular ou laptop, site, PWA instalado ou o app de computador.
+3. O que estava ligado: hardcore, bloqueio de sites (a extensão), check só pelo foco, modo ao vivo.
+4. Como entrou e o que vinha antes: tocou na linha, no "▶ Iniciar" ou no cartão Agora do laptop; a espera
+   era o fim de uma pausa, um evento/refeição antes, ou o começo do dia?
+
+Depois: reproduzir em `dev:teste`, escrever o e2e que falha (do lado do 19) e corrigir. O comportamento
+certo é o que já está escrito: o foco fica aberto e emenda no estudo na hora.
+
+## 9. A sessão nova começa na hora de agora
+
+O Tomi, em 2026-12-15: "quando a gente bota adicionar um novo bloco pro dia de estudo, será que teria como
+o bloco novo ter o horário atual?"
+
+**Leitura provável**: o "+ Adicionar" do 🕘 Estrutura do dia (`#day-windows-add` → `appendWindow` →
+`nextWindowAfter`, em `domain/settings.ts`). Hoje a sessão nova começa onde a última termina, com 3h de
+duração (até 23:59), ou 09:00–12:00 se o dia não tem nenhuma. O pedido: **em hoje**, ela começar no horário
+de agora. A outra leitura possível é o "+ Evento", que abre sempre em 11:30–13:00 (`EventPanel.tsx`) —
+**confirmar qual botão** antes de mexer (ou os dois).
+
+**A decidir** (pequeno, mas cada um muda o resultado):
+
+1. **Arredondar?** O minuto exato (14:07) ou o próximo múltiplo de 5 (14:10)? O "▶ Começar agora", que saiu
+   em 2026-09-14 a pedido do Tomi, arredondava pra cima de 5. Isto não traz o botão de volta: é só o valor
+   inicial da linha nova.
+2. **Agora cai dentro de uma sessão** (10:00 com 09:00–18:00): começar agora sobrepõe e o Salvar recusa.
+   Fica a regra de hoje (começa onde a última termina)?
+3. **Agora é antes da primeira sessão** (08:00 com 09:00–18:00): a sessão nova termina às 09:00 (encosta) ou
+   fica 08:00–11:00 e o Salvar recusa?
+4. **Só em hoje.** Dia futuro e a rotina das Configurações ("+ Adicionar horário" do editor da semana) não
+   têm "agora" e ficam como estão — confirmar.
+
+O domínio não pode ler o relógio sozinho: `nextWindowAfter` passa a receber `now` (e o dia) como parâmetro,
+com teste. Vale lembrar que, quando o plano de hoje já passou, o "▶ Estudar agora" já começa um estudo no
+minuto de agora sem mexer em sessão nenhuma.
+
 ---
 
 ## Como esse arquivo deve crescer
