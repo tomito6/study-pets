@@ -5,7 +5,7 @@ import { DEFAULT_CFG } from './config';
 import { normalizeHardcoreConfig } from './hardcore';
 import { normalizeSiteBlockConfig, normalizeSites } from './siteBlock';
 import { calcActualEnd, generateBlocks } from './planner';
-import { blockMins, timeToMins } from './time';
+import { blockMins, minsToTime, timeToMins } from './time';
 import type { DateKey, PlannerConfig, SiteBlockMode, StudyBlock, StudyEvent, StudyWindow, TimeString, UserConfig, WeekWindows } from './types';
 import { compactWeek, routineWeek } from './weekRoutine';
 
@@ -90,8 +90,34 @@ export function formatCompact(mins: number): string {
   return `${h}h${m}`;
 }
 
-/** Sugestão pra janela nova: começa onde a última termina, 3h de duração (até 23:59). */
-export function nextWindowAfter(windows: StudyWindow[]): StudyWindow {
+/** Duração da janela sugerida, e onde o dia acaba pra ela. */
+const NEW_WINDOW_MINS = 180;
+const LAST_MINUTE = 23 * 60 + 59;
+
+/**
+ * Sugestão pra janela nova: começa onde a última termina, 3h de duração (até 23:59).
+ *
+ * **Com `now`** (o dia é hoje — 2026-12-15, pedido do Tomi: "será que teria como o bloco
+ * novo ter o horário atual?"): começa no primeiro minuto LIVRE a partir de agora, no
+ * minuto exato — arredondar pra cima faria a pessoa esperar o primeiro estudo, e é pra
+ * estudar agora que ela tocou. Se agora cai dentro de uma janela, começa onde ela acaba
+ * (é o mais perto de agora que não sobrepõe); e termina antes da janela seguinte, se
+ * houver uma no caminho — 08:00 com 09:00–18:00 vira 08:00–09:00, que o Salvar aceita.
+ * Sem minuto livre até 23:59, cai na regra de sempre.
+ */
+export function nextWindowAfter(windows: StudyWindow[], now: TimeString | null = null): StudyWindow {
+  if (now) {
+    const ocupadas = windows
+      .filter(isValidWindow)
+      .map((w) => ({ start: timeToMins(w.start), end: timeToMins(w.end) }))
+      .sort((a, b) => a.start - b.start);
+    let start = timeToMins(now);
+    // Em ordem: uma janela colada na outra empurra o começo de novo.
+    for (const w of ocupadas) if (w.start <= start && start < w.end) start = w.end;
+    const proxima = ocupadas.find((w) => w.start > start)?.start ?? LAST_MINUTE;
+    const end = Math.min(start + NEW_WINDOW_MINS, proxima, LAST_MINUTE);
+    if (end > start) return { start: minsToTime(start), end: minsToTime(end) };
+  }
   const last = windows[windows.length - 1];
   if (!last || !last.end) return { start: '09:00', end: '12:00' };
   const endMins = Math.min(timeToMins(last.end) + 180, 23 * 60 + 59);
