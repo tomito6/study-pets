@@ -26,8 +26,9 @@ import { state, useAppState } from '../../store/store';
 import type { DayMode } from '../../domain/dayMode';
 import { parseRhythmDraft, rhythmDraftOf, sameRhythm } from '../../domain/dayRhythm';
 import type { RhythmDraft } from '../../domain/dayRhythm';
+import { formatClock } from '../../domain/timer';
 import { dk } from '../../domain/time';
-import type { DateKey, LiveRhythm, StudyWindow } from '../../domain/types';
+import type { DateKey, LiveRhythm, StudyWindow, TimeString } from '../../domain/types';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 import { DayPreview } from '../settings/DayPreview';
@@ -156,6 +157,13 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
   // prévia reage antes de salvar (mudar o início pra 10:00 já mostra os pomos que cabem).
   // O "agora" só existe se o dia é hoje, e o tique do minuto o move pela régua.
   const hoje = key !== '' && key === dk(agora);
+  // A sessão nova de HOJE começa agora (2026-12-15): é pra estudar já que se abre uma sessão
+  // no dia de hoje. Dia futuro não tem "agora" e segue a regra de sempre (onde a última acaba).
+  // O relógio é lido no clique, não no render — o tique do minuto pode estar um minuto atrás.
+  const agoraSeHoje = (): TimeString | null => {
+    const n = new Date();
+    return key !== '' && key === dk(n) ? formatClock(n) : null;
+  };
   // A prévia reage também ao ritmo do rascunho: 50 · 10 nos campos já mostra os pomos que
   // cabem — o dia inteiro se ele não começou, do próximo bloco em diante se já começou. Com
   // uma sessão por ritmo, cada uma pelo dela.
@@ -207,14 +215,14 @@ export function DayWindowsPanel({ dateKey, onClose }: Props) {
             <div className="field-group">
               <div className="dw-head">
                 <label>{t.windowsLabel}</label>
-                <button type="button" className="add-block-btn" id="day-windows-add" onClick={() => mexerJanelas(appendWindow(windows))}>{t.add}</button>
+                <button type="button" className="add-block-btn" id="day-windows-add" onClick={() => mexerJanelas(appendWindow(windows, agoraSeHoje()))}>{t.add}</button>
               </div>
               <StudyWindowsEditor windows={windows} onChange={mexerJanelas} rhythms={porSessao ? linhas : undefined} onRhythm={ritmoSessao} />
             </div>
           ) : (
             <div className="field-group">
               <div className="dw-off-note" id="day-windows-off-note">{rest === 'weekend' ? t.weekendNote : t.offNote}</div>
-              <button type="button" className="ghost-btn" id="day-windows-add" onClick={() => mexerJanelas(appendWindow([]))}>{t.add}</button>
+              <button type="button" className="ghost-btn" id="day-windows-add" onClick={() => mexerJanelas(appendWindow([], agoraSeHoje()))}>{t.add}</button>
             </div>
           )}
           {/* O ritmo SÓ DESTE DIA (2026-10-01, pedido do Tomi: "deveria ser 2 coisas separadas —

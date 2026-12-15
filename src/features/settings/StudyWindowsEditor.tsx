@@ -1,6 +1,6 @@
 import type { RhythmDraft } from '../../domain/dayRhythm';
 import { formatWindowDuration, nextWindowAfter, windowMinutes } from '../../domain/settings';
-import type { StudyWindow } from '../../domain/types';
+import type { StudyWindow, TimeString } from '../../domain/types';
 import { strings } from '../../shared/strings';
 import { showToast } from '../../shared/toast';
 
@@ -87,12 +87,13 @@ export function StudyWindowsEditor({ windows, onChange, id = 'cfg-windows', rhyt
 }
 
 /**
- * Botão "+ Adicionar" usa isto: propõe começar onde a última janela terminou — e com o ritmo
- * dela, se ela tinha um próprio ("sessão nova nasce com o ritmo da anterior": quem quer um
- * ritmo só não muda nada).
+ * Botão "+ Adicionar" usa isto: propõe começar onde a última janela terminou — ou, com `now`
+ * (o modal do dia de HOJE), no primeiro minuto livre a partir de agora (ver `nextWindowAfter`)
+ * — e com o ritmo da última, se ela tinha um próprio ("sessão nova nasce com o ritmo da
+ * anterior": quem quer um ritmo só não muda nada).
  */
-export function appendWindow(windows: StudyWindow[]): StudyWindow[] {
+export function appendWindow(windows: StudyWindow[], now: TimeString | null = null): StudyWindow[] {
   const ultima = windows[windows.length - 1];
-  const nova = nextWindowAfter(windows);
+  const nova = nextWindowAfter(windows, now);
   return [...windows, ultima?.rhythm ? { ...nova, rhythm: { ...ultima.rhythm } } : nova];
 }

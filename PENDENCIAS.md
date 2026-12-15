@@ -236,11 +236,18 @@ foco aberto. Lido o código (`reconcileTimer`, `runBlock` e `closeFocus` em `app
 fecha o foco na virada de espera pra rodando; o `closeFocus` até recusa em espera. Então o caso do Tomi passa
 por um caminho que o teste não pega. **Não reproduzido ainda.**
 
+**Tentado em 2026-12-15, sem reproduzir** (o Tomi pediu pra implementar; no app limpo o foco atravessa a
+hora em todos): o primeiro estudo do dia às 08:57; o estudo depois da pausa às 10:27; o estudo depois da
+refeição às 13:57; tocando no celular com o relógio andando em tempo real; pelo cartão Agora do laptop (às
+08:57, e às 10:27, quando ele oferece a pausa e o foco emenda no estudo); com hardcore; com o bloqueio de
+sites; com o check só pelo foco; na conta pronta do site de teste (celular e laptop); e saindo do foco de
+uma pausa pra tocar no estudo seguinte. Nada fecha o foco. Falta a resposta da pergunta 1 abaixo.
+
 **Perguntar antes de caçar**, porque a resposta separa as causas:
 
 1. Quando "sai do foco", o relógio continua na barra ("Em andamento"), ou o timer some inteiro? Barra
    rodando = alguém fechou só o overlay. Some tudo = o timer foi parado, ou a página recarregou (reload perde
-   o timer; o PWA com `autoUpdate` recarrega quando um deploy novo chega).
+   o timer: F5, aba descartada pelo navegador, celular que fecha a página com a tela travada).
 2. Onde: celular ou laptop, site, PWA instalado ou o app de computador.
 3. O que estava ligado: hardcore, bloqueio de sites (a extensão), check só pelo foco, modo ao vivo.
 4. Como entrou e o que vinha antes: tocou na linha, no "▶ Iniciar" ou no cartão Agora do laptop; a espera
@@ -248,33 +255,6 @@ por um caminho que o teste não pega. **Não reproduzido ainda.**
 
 Depois: reproduzir em `dev:teste`, escrever o e2e que falha (do lado do 19) e corrigir. O comportamento
 certo é o que já está escrito: o foco fica aberto e emenda no estudo na hora.
-
-## 9. A sessão nova começa na hora de agora
-
-O Tomi, em 2026-12-15: "quando a gente bota adicionar um novo bloco pro dia de estudo, será que teria como
-o bloco novo ter o horário atual?"
-
-**Leitura provável**: o "+ Adicionar" do 🕘 Estrutura do dia (`#day-windows-add` → `appendWindow` →
-`nextWindowAfter`, em `domain/settings.ts`). Hoje a sessão nova começa onde a última termina, com 3h de
-duração (até 23:59), ou 09:00–12:00 se o dia não tem nenhuma. O pedido: **em hoje**, ela começar no horário
-de agora. A outra leitura possível é o "+ Evento", que abre sempre em 11:30–13:00 (`EventPanel.tsx`) —
-**confirmar qual botão** antes de mexer (ou os dois).
-
-**A decidir** (pequeno, mas cada um muda o resultado):
-
-1. **Arredondar?** O minuto exato (14:07) ou o próximo múltiplo de 5 (14:10)? O "▶ Começar agora", que saiu
-   em 2026-09-14 a pedido do Tomi, arredondava pra cima de 5. Isto não traz o botão de volta: é só o valor
-   inicial da linha nova.
-2. **Agora cai dentro de uma sessão** (10:00 com 09:00–18:00): começar agora sobrepõe e o Salvar recusa.
-   Fica a regra de hoje (começa onde a última termina)?
-3. **Agora é antes da primeira sessão** (08:00 com 09:00–18:00): a sessão nova termina às 09:00 (encosta) ou
-   fica 08:00–11:00 e o Salvar recusa?
-4. **Só em hoje.** Dia futuro e a rotina das Configurações ("+ Adicionar horário" do editor da semana) não
-   têm "agora" e ficam como estão — confirmar.
-
-O domínio não pode ler o relógio sozinho: `nextWindowAfter` passa a receber `now` (e o dia) como parâmetro,
-com teste. Vale lembrar que, quando o plano de hoje já passou, o "▶ Estudar agora" já começa um estudo no
-minuto de agora sem mexer em sessão nenhuma.
 
 ---
 
