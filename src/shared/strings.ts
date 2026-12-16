@@ -883,6 +883,21 @@ export const strings = {
         } as Record<'granted' | 'denied' | 'default' | 'unsupported', string>,
         button: 'Permitir',
       },
+      /**
+       * A mesma linha dentro do app de iPhone ou de computador: lá não há navegador, aba nem
+       * cadeado. No computador a permissão já nasce dada (o Electron não pergunta); no iPhone
+       * o WebView não tem notificação nenhuma — o aviso de lá é o plugin nativo, que ainda
+       * não existe (ver "App nativo (iPhone)" no CLAUDE.md).
+       */
+      notifApp: {
+        title: 'Notificação',
+        status: {
+          granted: '✓ Permitida — o fim do bloco avisa mesmo com o app minimizado.',
+          denied: 'Bloqueada nas configurações do sistema.',
+          default: 'Ainda não pedida. O app pede quando você inicia o primeiro bloco — ou agora:',
+          unsupported: 'Ainda não chega neste aparelho.',
+        } as Record<'granted' | 'denied' | 'default' | 'unsupported', string>,
+      },
     },
     tour: {
       title: 'Tutorial',
@@ -1169,6 +1184,8 @@ export const strings = {
       sitesWhitelist: (list: string) => `🛡️ Só ${list} continuam abertos até o fim.`,
       sitesNoExt: '🛡️ Extensão não encontrada — sem bloqueio de sites neste navegador.',
       rules: 'Sem "Sair do foco" até o bloco acabar. Na pausa você pode parar de graça; fechar a aba conta como sair.',
+      /** O mesmo, dentro do app de iPhone ou de computador: lá não tem aba, tem o app. */
+      rulesApp: 'Sem "Sair do foco" até o bloco acabar. Na pausa você pode parar de graça; fechar o app conta como sair.',
       confirm: 'Começar',
       normal: 'Só desta vez, sem hardcore',
       cancel: 'Cancelar',

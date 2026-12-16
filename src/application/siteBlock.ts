@@ -33,6 +33,7 @@ import {
   publishBlocking,
 } from '../infrastructure/extensionBridge';
 import type { BlockingPayload, BlockingPet } from '../infrastructure/extensionBridge';
+import { isNativeApp } from '../infrastructure/platform';
 import type { Unsubscribe } from '../infrastructure/ports';
 import { derived, notify, state } from '../store/store';
 import { activePet, petById } from './pets';
@@ -193,6 +194,18 @@ export interface ExtensionStatus {
   installed: boolean;
   /** A versão que ela anunciou ("0.2.0"); `null` na v1, que só escrevia "1". */
   version: string | null;
+}
+
+/**
+ * O bloqueio de sites existe AQUI? Só no navegador. Quem bloqueia é a extensão, e ela
+ * conversa com a ABA do app — a janela do app de computador e o WebView do iPhone ela não
+ * enxerga. Dentro dos apps a seção das Configurações diria "extensão não encontrada" pra
+ * sempre, e o consentimento do hardcore avisaria de um navegador que não existe ali; por
+ * isso a tela pergunta isto e some com os três (2026-12-16). A config fica como está: ela
+ * vem do documento, e continua valendo quando a mesma conta abre o site.
+ */
+export function siteBlockAvailable(): boolean {
+  return !isNativeApp();
 }
 
 /**

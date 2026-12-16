@@ -8,6 +8,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import capacitorConfig from '../capacitor.config';
 import { PUBLIC_APP_URL, legalUrl } from '../src/application/platform';
+import { siteBlockAvailable } from '../src/application/siteBlock';
+import { strings } from '../src/shared/strings';
 import { isNativeApp } from '../src/infrastructure/platform';
 
 const raiz = new URL('../', import.meta.url);
@@ -140,6 +142,43 @@ describe('o login dentro do app nativo', () => {
     const login = ler('src/features/auth/LoginScreen.tsx');
     expect(login).toContain('isNativeApp()');
     expect(login).toContain('login-google-soon');
+  });
+});
+
+describe('o que só existe no navegador não aparece dentro dos apps', () => {
+  // O bloqueio de sites é a extensão do navegador conversando com a ABA do app: a janela
+  // do computador e o WebView do iPhone ela não enxerga. Dentro dos apps a seção diria
+  // "extensão não encontrada" pra sempre (2026-12-16: sai da tela lá).
+  it('no site o bloqueio de sites existe', () => {
+    expect(siteBlockAvailable()).toBe(true);
+  });
+
+  it('no app de iPhone não existe', () => {
+    dentroDoApp();
+    expect(siteBlockAvailable()).toBe(false);
+  });
+
+  it('no app de computador também não', () => {
+    vi.stubGlobal('studyPetsDesktop', { shell: 'desktop' });
+    expect(siteBlockAvailable()).toBe(false);
+  });
+
+  it('as três telas que falam do bloqueio perguntam antes de aparecer', () => {
+    const config = ler('src/features/settings/SettingsPage.tsx');
+    expect(config).toContain('siteBlockAvailable() && <SiteBlockSection');
+    expect(config).toContain('siteBlockAvailable() && <div className="st-hint" id="hardcore-site-note"');
+    expect(ler('src/features/timer/HardcoreModals.tsx')).toContain('if (!siteBlockAvailable()) return null;');
+  });
+
+  it('os textos de dentro do app não falam de navegador, aba nem cadeado', () => {
+    const textos = [
+      strings.hardcore.start.rulesApp,
+      strings.settings.sound.notifApp.title,
+      ...Object.values(strings.settings.sound.notifApp.status),
+    ];
+    for (const texto of textos) expect(texto).not.toMatch(/navegador|\baba\b|cadeado|endereço/i);
+    expect(ler('src/features/settings/SoundSection.tsx')).toContain('isNativeApp() ? t.notifApp : t.notif');
+    expect(ler('src/features/timer/HardcoreModals.tsx')).toContain('isNativeApp() ? t.start.rulesApp : t.start.rules');
   });
 });
 

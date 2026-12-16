@@ -207,3 +207,21 @@ test('5. fechar com um estudo hardcore armado pergunta antes — e respeita a re
   await fechar().catch(() => {}); // o app pode sair antes de responder
   await fechou;
 });
+
+test('6. o que só existe no navegador não aparece no app: bloqueio de sites, aba, cadeado', async () => {
+  await passarOnboarding();
+  await page.locator('#gear-btn').click();
+
+  // Foco: o hardcore fica, o bloqueio de sites (a extensão do navegador) não.
+  await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
+  await expect(page.locator('#cfg-hardcore')).toBeAttached();
+  await expect(page.locator('#cfg-siteblock')).toHaveCount(0);
+  await expect(page.locator('#siteblock-ext-status')).toHaveCount(0);
+  await expect(page.locator('#hardcore-site-note')).toHaveCount(0);
+
+  // A notificação, dita como de app: no Electron ela já nasce permitida.
+  await page.locator('#settings-panel .settings-tab[data-tab="ambient"]').click();
+  const notif = page.locator('#notif-perm-status');
+  await expect(notif).toHaveAttribute('data-status', 'granted');
+  await expect(notif).toHaveText('✓ Permitida — o fim do bloco avisa mesmo com o app minimizado.');
+});
