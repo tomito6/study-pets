@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { enableNotifications, notificationStatus, previewSound, setMuted, setVolume } from '../../application/alerts';
 import type { NotificationStatus } from '../../application/alerts';
+import { isNativeApp } from '../../application/platform';
 import { strings } from '../../shared/strings';
 import { useAppState } from '../../store/store';
 
@@ -22,6 +23,8 @@ export function SoundSection() {
   // página aberta, e o clique em "Permitir" atualiza pelo estado local.
   const [decidido, setDecidido] = useState<NotificationStatus | null>(null);
   const status: NotificationStatus = decidido ?? notificationStatus();
+  // Dentro dos apps a linha não fala de navegador, aba nem cadeado — lá não há nenhum.
+  const notif = isNativeApp() ? t.notifApp : t.notif;
 
   const permitir = async (): Promise<void> => {
     setDecidido(await enableNotifications());
@@ -83,8 +86,8 @@ export function SoundSection() {
         <div className="st-divider" />
         <div className="st-action-row st-sound-notif">
           <div>
-            <div className="ar-title">{t.notif.title}</div>
-            <div className="ar-desc" id="notif-perm-status" data-status={status}>{t.notif.status[status]}</div>
+            <div className="ar-title">{notif.title}</div>
+            <div className="ar-desc" id="notif-perm-status" data-status={status}>{notif.status[status]}</div>
           </div>
           {status === 'default' && (
             <button type="button" className="st-action-btn" id="notif-perm-btn" onClick={() => void permitir()}>{t.notif.button}</button>

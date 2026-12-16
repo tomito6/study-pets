@@ -12,6 +12,7 @@ import { setDefaultDayMode } from '../../application/dayWindows';
 import { exportMyData } from '../../application/export';
 import { legalUrl } from '../../application/platform';
 import { clearSettingsRequest, saveSettings } from '../../application/settings';
+import { siteBlockAvailable } from '../../application/siteBlock';
 import { clearSetupTour, finishTour, restartTour } from '../../application/tutorial';
 import { SETTINGS_TOUR } from '../../domain/tutorial';
 import { defaultDraft, draftFromConfig, normalizeConfig, weekProblem } from '../../domain/settings';
@@ -347,7 +348,8 @@ export function SettingsPage() {
               </div>
             </div>
             <div className={'settings-tab-content st-single' + (stab === 'focus' ? ' active' : '')} data-tab-content="focus">
-              <SiteBlockSection draft={draft} patch={patch} />
+              {/* Só no navegador: dentro dos apps a extensão não alcança a janela (ver `siteBlockAvailable`). */}
+              {siteBlockAvailable() && <SiteBlockSection draft={draft} patch={patch} />}
 
               <div className="st-section">
                 <div className="st-section-head"><div className="st-section-title">{th.title}</div></div>
@@ -360,7 +362,7 @@ export function SettingsPage() {
                     </div>
                     <Switch id="cfg-hardcore" checked={draft.hardcore} onChange={(hardcore) => patch({ hardcore })} />
                   </div>
-                  <div className="st-hint" id="hardcore-site-note">{th.siteNote}</div>
+                  {siteBlockAvailable() && <div className="st-hint" id="hardcore-site-note">{th.siteNote}</div>}
                 </div>
               </div>
 

@@ -5,7 +5,8 @@
 
 import { hardcoreQuitPreview, quitHardcore, startHardcore } from '../../application/hardcore';
 import { activePet } from '../../application/pets';
-import { extensionStatus } from '../../application/siteBlock';
+import { isNativeApp } from '../../application/platform';
+import { extensionStatus, siteBlockAvailable } from '../../application/siteBlock';
 import { tryStartTimer } from '../../application/timer';
 import { penaltyFor } from '../../domain/hardcore';
 import type { QuitCost } from '../../domain/hardcore';
@@ -25,6 +26,9 @@ const t = strings.hardcore;
  * e aí o modal não mostra linha nenhuma (o hardcore é só a penalidade).
  */
 function siteBlockLine(): string | null {
+  // Dentro dos apps não existe bloqueio de sites: a linha diria "extensão não encontrada
+  // neste navegador" num lugar que não é navegador (ver `siteBlockAvailable`).
+  if (!siteBlockAvailable()) return null;
   const cfg = state.config.siteBlock;
   if (!cfg || !siteBlockArmable(cfg)) return null;
   if (!extensionStatus().installed) return t.start.sitesNoExt;
@@ -68,7 +72,7 @@ export function HardcoreStartModal({ block, beforeStart, onClose }: StartProps) 
           <div className="hc-start-block" id="hardcore-start-block">{t.start.block(cleanBlockName(block.name), blockDurationMin(block))}</div>
           <p className="hc-start-cost" id="hardcore-start-cost">{t.start.cost(penaltyFor(block), pet?.name ?? null)}</p>
           {sites && <p className="hc-start-sites" id="hardcore-start-sites">{sites}</p>}
-          <p className="hc-start-rules">{t.start.rules}</p>
+          <p className="hc-start-rules">{isNativeApp() ? t.start.rulesApp : t.start.rules}</p>
           <div className="btn-row">
             <button className="reset-btn" onClick={onClose}>{t.start.cancel}</button>
             <button className="save-btn hc-start-btn" id="hardcore-start-btn" onClick={() => start(true)}>{t.start.confirm}</button>
