@@ -162,7 +162,7 @@ interface BloqueioOpts {
 /** Configurações → Geral: liga o bloqueio (e o hardcore, se pedido) e salva. */
 async function ligarBloqueio(page: Page, opts: BloqueioOpts): Promise<void> {
   await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+  await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
   await page.locator('.st-switch', { has: page.locator('#cfg-siteblock') }).click();
   await expect(page.locator('#siteblock-fields')).toBeVisible();
   if (opts.mode === 'whitelist') await page.locator('#cfg-siteblock-mode .sb-mode-chip[data-mode="whitelist"]').click();
@@ -205,7 +205,7 @@ test('ext-1. a extensão se anuncia, e "Testar por 1 min" bloqueia o site de ver
   await antes.page.close();
 
   await page.getByRole('button', { name: 'Configurações' }).click();
-  await page.locator('#settings-panel .settings-tab[data-tab="general"]').click();
+  await page.locator('#settings-panel .settings-tab[data-tab="focus"]').click();
   await page.locator('.st-switch', { has: page.locator('#cfg-siteblock') }).click();
   await page.locator('#cfg-siteblock-sites').fill(`chess.test\nhttps://www.chess.test/x`);
   // A URL colada e o domínio viram um chip só — e a extensão foi encontrada.

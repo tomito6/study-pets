@@ -124,7 +124,7 @@ export function generateBlocks(cfg: PlannerConfig, events: StudyEvent[] = [], pa
       : [{ start: cfg.start, end: cfg.end }];
   const windows = rawWindows
     .filter((w) => w && w.start && w.end)
-    .map((w) => ({ start: timeToMins(w.start), end: timeToMins(w.end), live: w.live }))
+    .map((w) => ({ start: timeToMins(w.start), end: timeToMins(w.end), live: w.live, rhythm: w.rhythm }))
     .filter((w) => w.end > w.start)
     .sort((a, b) => a.start - b.start);
 
@@ -144,10 +144,14 @@ export function generateBlocks(cfg: PlannerConfig, events: StudyEvent[] = [], pa
     .filter((c) => c && isTime(c.at) && c.pomo > 0 && c.shortBreak > 0 && c.longBreak > 0)
     .map((c) => ({ at: timeToMins(c.at), pomo: c.pomo, shortBreak: c.shortBreak, longBreak: c.longBreak }))
     .sort((a, b) => a.at - b.at);
-  /** A mudança em vigor num minuto: a última com `at` ≤ ele. −1 = o ritmo da base (a janela ou a config). */
-  const changeAt = (m: number): number => {
+  /**
+   * A mudança em vigor num minuto: a última com `at` ≤ ele. −1 = o ritmo da base (a janela ou a config).
+   * `desde` é o chão: uma janela com ritmo próprio só ouve as trocas feitas dentro dela (ver
+   * `StudyWindow.rhythm`). Sem ritmo próprio o chão é −∞, que é como sempre foi.
+   */
+  const changeAt = (m: number, desde = -Infinity): number => {
     let i = -1;
-    for (let k = 0; k < changes.length; k++) if (changes[k]!.at <= m) i = k;
+    for (let k = 0; k < changes.length; k++) if (changes[k]!.at <= m && changes[k]!.at >= desde) i = k;
     return i;
   };
 
@@ -275,7 +279,10 @@ export function generateBlocks(cfg: PlannerConfig, events: StudyEvent[] = [], pa
     // como rotina: nenhum dos desligamentos da corrida vale pra ela (ver `RunRhythm`).
     const live = win.live?.whole ? undefined : win.live;
     emCorrida = !!live;
-    const base = win.live ?? cfg;
+    // O ritmo próprio da janela (ver `StudyWindow.rhythm`) entra entre a corrida e a config:
+    // a corrida é fato e vence; sem nenhum dos dois, a config — como sempre foi.
+    const base = win.live ?? win.rhythm ?? cfg;
+    const chao = win.rhythm ? win.start : -Infinity;
     let pomo = base.pomo;
     let shortBreak = base.shortBreak;
     let longBreak = base.longBreak;
@@ -315,7 +322,7 @@ export function generateBlocks(cfg: PlannerConfig, events: StudyEvent[] = [], pa
       // logo antes viraria o último bloco do dia e seria descartada, apagando um bloco que
       // já tinha começado. Ali o trecho segue no ritmo de antes, e a troca espera.
       if (changes.length > 0) {
-        const novo = changeAt(cur);
+        const novo = changeAt(cur, chao);
         const r = novo < 0 ? base : changes[novo]!;
         const colada = gap > 0 && gap < pomo && !!studyEndingAt(cur, desde);
         if (novo !== vigente && !colada && gap >= r.pomo / 2) {

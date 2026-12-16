@@ -229,7 +229,7 @@ export function scrollToShow(anchor: Rect, viewport: TourViewport, scrollY: numb
 export interface SettingsTourStep {
   id: string;
   /** Em qual aba das Configurações a seção vive. */
-  tab: 'day' | 'general';
+  tab: 'day';
   /** O id do `.st-section` que este passo explica — a página rola até ele e o acende. */
   section: string;
 }
@@ -239,6 +239,6 @@ export const SETTINGS_TOUR: readonly SettingsTourStep[] = [
   { id: 'set-rhythm', tab: 'day', section: 'st-sec-rhythm' },
   { id: 'set-preview', tab: 'day', section: 'st-sec-preview' },
   { id: 'set-daymode', tab: 'day', section: 'st-sec-daymode' },
-  { id: 'set-goal', tab: 'general', section: 'st-sec-goal' },
-  { id: 'set-period', tab: 'general', section: 'st-sec-period' },
+  { id: 'set-goal', tab: 'day', section: 'st-sec-goal' },
+  { id: 'set-period', tab: 'day', section: 'st-sec-period' },
 ];

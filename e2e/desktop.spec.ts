@@ -130,6 +130,7 @@ test('3. link pra fora abre no navegador do sistema, e a janela continua no app'
   await passarOnboarding();
 
   await page.locator('#gear-btn').click();
+  await page.locator('#settings-panel .settings-tab[data-tab="account"]').click();
   await page.locator('#legal-privacidade').scrollIntoViewIfNeeded();
   await page.locator('#legal-privacidade').click();
 

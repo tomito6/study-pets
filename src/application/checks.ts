@@ -10,10 +10,12 @@ import type { CheckRecord, DateKey, StudyBlock, TimeString } from '../domain/typ
 import { strings } from '../shared/strings';
 import { showToast } from '../shared/toast';
 import { derived, state } from '../store/store';
+import { checkOnlyByTimer } from './checkMode';
 import { isRestDayKey } from './dayWindows';
 import { activePet } from './pets';
-import { blocksForDay, isBonusDayKey, rhythmAtDay } from './plan';
+import { blocksForDay, isBonusDayKey, rhythmAtMinute } from './plan';
 import { scheduleSave } from './save';
+import { cheerStreakIfGrew, streakNow } from './streakCheer';
 
 export interface CheckResult {
   /** Estado depois do toggle. */
@@ -76,6 +78,8 @@ function dayContext(dateKey: DateKey, block: StudyBlock, day: Record<TimeString,
 
 /** Grava o check com o pet equipado e o bônus de skill decidido AGORA. */
 function markBlock(dateKey: DateKey, block: StudyBlock, day: Record<TimeString, CheckRecord>, now: Date): CheckResult {
+  // A sequência ANTES do check: se ele bater a meta do dia, ela cresce — e isso ganha um parabéns.
+  const streakBefore = streakNow(now);
   const pet = activePet();
   // A pausa longa que valia quando a pausa anterior nasceu: ela é do ritmo do ESTUDO que veio
   // antes dela — num dia em que o ritmo mudou no meio, a da manhã e a da tarde não têm o mesmo tamanho.
@@ -90,12 +94,14 @@ function markBlock(dateKey: DateKey, block: StudyBlock, day: Record<TimeString, 
     petLevel: pet ? petLevel(pet) : 1,
     ...dayContext(dateKey, block, day),
     dailyStudyMin: state.config.dailyStudyMin ?? 0,
-    longBreakMins: rhythmAtDay(dateKey, timeToMins((estudoAntes ?? block).time)).longBreak,
+    longBreakMins: rhythmAtMinute(dateKey, timeToMins((estudoAntes ?? block).time)).longBreak,
     now,
   });
   const record = { pet: pet?.id ?? null, bonus };
   day[block.time] = record;
   scheduleSave();
+  // Depois do save agendado, que notifica: as stats de agora já enxergam o check.
+  cheerStreakIfGrew(streakBefore, now);
   return { checked: true, xp: xpFromCheck(block, record), coins: coinsForBlock(block, mins(block)) };
 }
 
@@ -126,6 +132,10 @@ const emAndamento = (dateKey: DateKey, block: StudyBlock, now: Date): boolean =>
 };
 
 export function toggleBlockCheck(dateKey: DateKey, block: StudyBlock, now: Date = new Date()): CheckResult | null {
+  // O teste do "check só pelo foco": estudo e pausa não se marcam nem se desmarcam à mão.
+  // A linha nem mostra o botão; esta guarda é o cinto. `checkBlock` (o fim do bloco pelo
+  // relógio e o "Parar por aqui") não passa por aqui, de propósito.
+  if (checkOnlyByTimer(block)) return null;
   if (!canCheckBlock(dateKey, block.time, { closedDays: state.closedDays, penalties: state.penalties, now })) return null;
 
   const day = state.checks[dateKey] ?? (state.checks[dateKey] = {});

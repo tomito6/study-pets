@@ -1,14 +1,17 @@
 // Janelas de estudo só de um dia ("acordei tarde, hoje começo às 10") e o "dia
 // livre". É a config daquele dia — nunca uma regra especial no gerador. Puro.
 //
-// Também decide o que é dia de descanso: fim de semana pausado (`skipWeekends`) ou
-// dia declarado livre. Nos dois casos as janelas do dia mandam — abrir uma janela
-// num sábado pausado faz daquele sábado um dia de estudo (um "dia bônus").
+// Também decide o que é dia de descanso: a folga da rotina (um dia da semana sem sessão —
+// o fim de semana pausado é o caso de sempre, ver domain/weekRoutine.ts) ou o dia declarado
+// livre. Nos dois casos as janelas do dia mandam — abrir uma janela numa folga faz daquele
+// dia um dia de estudo (um "dia bônus").
 
 import { deriveStartEnd, isValidWindow } from './settings';
 import { minsToTime, timeToMins } from './time';
 import { pausedMinutes } from './pauses';
 import type { DateKey, LiveRhythm, PauseRecord, StudyWindow, TimeString, UserConfig } from './types';
+import { routineWindowsOn } from './weekRoutine';
+import type { RoutineWeekConfig } from './weekRoutine';
 
 /** As janelas de um dia. Lista vazia = dia livre (o plano fica sem blocos). */
 export interface DayWindowsOverride {
@@ -19,42 +22,50 @@ export type WindowOverrides = Record<DateKey, DayWindowsOverride>;
 
 export const isDayOff = (ov: DayWindowsOverride | null | undefined): boolean => !!ov && ov.studyWindows.length === 0;
 
-/** Por que um dia não tem blocos: fim de semana pausado ou dia declarado livre. */
+/**
+ * Por que um dia não tem blocos: a folga da rotina ou o dia declarado livre. A primeira se
+ * chama `weekend` por história — era só o fim de semana pausado; desde a semana editável
+ * (2026-11-29) é qualquer dia da semana sem sessão. O nome ficou porque é contrato com a
+ * Análise (`.weekend`, `weekend-off`) e com o documento das notificações.
+ */
 export type RestKind = 'weekend' | 'off';
 
 export interface RestDayInput {
-  skipWeekends: boolean;
-  isWeekend: boolean;
+  /** A rotina deste dia da semana é folga (ver `routineRestsOn`). */
+  routineRest: boolean;
   override: DayWindowsOverride | null | undefined;
 }
 
 /**
  * O dia é de descanso? As janelas do dia mandam: com override, o dia só é livre se a
- * lista está vazia — janelas abertas num sábado desfazem a pausa daquele sábado. Sem
- * override, o fim de semana pausado descansa.
+ * lista está vazia — janelas abertas numa folga desfazem a folga daquele dia. Sem
+ * override, a folga da rotina descansa.
  */
-export function restDayKind({ skipWeekends, isWeekend, override }: RestDayInput): RestKind | null {
+export function restDayKind({ routineRest, override }: RestDayInput): RestKind | null {
   if (override) return override.studyWindows.length === 0 ? 'off' : null;
-  return skipWeekends && isWeekend ? 'weekend' : null;
+  return routineRest ? 'weekend' : null;
 }
 
 /**
- * Dia bônus: fim de semana pausado em que o usuário abriu janelas mesmo assim. É um dia
- * a mais, não uma obrigação — conta se bateu a meta, e não quebra a sequência se não
- * bateu. Estudar na folga nunca pode ser pior do que não estudar.
+ * Dia bônus: folga da rotina em que o usuário abriu janelas mesmo assim. É um dia a mais,
+ * não uma obrigação — conta se bateu a meta, e não quebra a sequência se não bateu.
+ * Estudar na folga nunca pode ser pior do que não estudar.
  */
-export const isBonusDay = ({ skipWeekends, isWeekend, override }: RestDayInput): boolean =>
-  skipWeekends && isWeekend && !!override && override.studyWindows.length > 0;
+export const isBonusDay = ({ routineRest, override }: RestDayInput): boolean =>
+  routineRest && !!override && override.studyWindows.length > 0;
 
-/** As janelas que valem pro dia: as editadas; nenhuma no fim de semana pausado; senão as da rotina. */
+/**
+ * As janelas que valem pro dia: as editadas; nenhuma na folga da rotina; senão as da rotina.
+ * `config` é a config DO DIA (`configAtDay`: as sessões daquele dia da semana já resolvidas);
+ * `day` é o dia da semana (0 = segunda).
+ */
 export function windowsForDay(
-  config: Pick<UserConfig, 'studyWindows' | 'skipWeekends'>,
+  config: RoutineWeekConfig,
   override: DayWindowsOverride | null | undefined,
-  isWeekend: boolean,
+  day: number,
 ): StudyWindow[] {
   if (override) return override.studyWindows;
-  if (config.skipWeekends && isWeekend) return [];
-  return config.studyWindows;
+  return routineWindowsOn(config, day);
 }
 
 /** A config efetiva do dia: as janelas do override no lugar das da rotina, com start/end derivados. */
@@ -110,7 +121,17 @@ export function stopDayAt(windows: StudyWindow[], now: Date, ritmo: LiveRhythm):
     // fato, mas gerada como a rotina que ela foi — o rabo dela não foi rasgado, e tratá-la como
     // corrida reescreveria o fim dela (ver `RunRhythm`).
     const inteira = !w.live && timeToMins(w.end) <= corte;
-    out.push({ start: w.start, end: minsToTime(fim), live: w.live ? { ...w.live } : inteira ? { ...ritmo, whole: true } : { ...ritmo } });
+    // A janela com pomodoro próprio é carimbada com o DELA, e guarda a marca: é ela que
+    // mantém a janela surda às trocas de ritmo feitas antes dela (ver `StudyWindow.rhythm`) —
+    // sem a marca, virar corrida a deixaria ouvir uma troca de manhã e reescreveria a tarde.
+    const vivido = w.rhythm ?? ritmo;
+    const janela: StudyWindow = {
+      start: w.start,
+      end: minsToTime(fim),
+      live: w.live ? { ...w.live } : inteira ? { ...vivido, whole: true } : { ...vivido },
+    };
+    if (w.rhythm) janela.rhythm = { ...w.rhythm };
+    out.push(janela);
   }
   // Nada vivido: parar antes do começo da primeira janela não deixa registro nenhum, e
   // uma lista vazia seria lida como "dia livre" (ver `isDayOff`) — que é outra coisa.
@@ -137,7 +158,9 @@ export function routineAfter(corridas: StudyWindow[], rotina: StudyWindow[], now
     if (!isValidWindow(w)) continue;
     const fim = timeToMins(w.end);
     if (fim <= desde) continue; // já passou: a rotina não volta pra trás
-    out.push({ start: minsToTime(Math.max(timeToMins(w.start), desde)), end: w.end });
+    const volta: StudyWindow = { start: minsToTime(Math.max(timeToMins(w.start), desde)), end: w.end };
+    if (w.rhythm) volta.rhythm = { ...w.rhythm }; // a rotina volta com o pomodoro de cada janela
+    out.push(volta);
   }
   if (out.length === 0) return { ok: false, reason: 'nothing-lived' };
   return { ok: true, windows: out.sort((a, b) => timeToMins(a.start) - timeToMins(b.start)) };

@@ -1,10 +1,10 @@
 // O plano lido a partir do estado: semanas, blocos de cada dia e estatísticas.
 // Único lugar que liga o domínio ao store — React e legado consomem daqui.
 
-import { configAt, rhythmOf } from '../domain/configHistory';
-import { rhythmInEffect, withDayRhythm } from '../domain/dayRhythm';
+import { configAt, generatorAt, rhythmOf } from '../domain/configHistory';
+import { rhythmInEffect, windowRhythmAt, withDayRhythm } from '../domain/dayRhythm';
 import type { DayConfig } from '../domain/dayRhythm';
-import { configForDay, isBonusDay, restDayKind } from '../domain/dayWindows';
+import { configForDay, isBonusDay, restDayKind, windowsForDay } from '../domain/dayWindows';
 import { modeForDay } from '../domain/dayMode';
 import type { DayMode } from '../domain/dayMode';
 import type { RestKind } from '../domain/dayWindows';
@@ -12,7 +12,8 @@ import { expandEventsForDate } from '../domain/events';
 import { blockagesOnly, generateBlocks as generateBlocksPure } from '../domain/planner';
 import { computeStats, calcStreaks } from '../domain/stats';
 import type { Stats } from '../domain/stats';
-import { dk, isWeekendKey } from '../domain/time';
+import { dk, timeToMins } from '../domain/time';
+import { routineRestsOn, weekdayIndex } from '../domain/weekRoutine';
 import type { DateKey, LiveRhythm, PauseRecord, PlannerConfig, StudyBlock, StudyEvent, UserConfig } from '../domain/types';
 import { buildWeeks, dateForWeekDay as dateForWeekDayIn, findWeek as findWeekIn, weekDays } from '../domain/weeks';
 import type { WeekDay } from '../domain/weeks';
@@ -83,31 +84,40 @@ export function viewToday(now: Date = new Date()): void {
 }
 
 // ---------------------------------------------------------------- descanso
-const restInputFor = (dateKey: DateKey, isWeekend = isWeekendKey(dateKey)) => ({
-  skipWeekends: state.config.skipWeekends === true,
-  isWeekend,
+/**
+ * A ROTINA folga neste dia? A folga de um dia da semana (a semana editável) é da versão da
+ * config que valia nele — folgar na quarta a partir de hoje não faz das quartas de setembro
+ * descanso. O fim de semana pausado (`skipWeekends`) continua global, como sempre foi.
+ */
+export function routineRestOn(dateKey: DateKey, day: number = weekdayIndex(dateKey)): boolean {
+  const v = generatorAt(state.config, state.configHistory, dateKey);
+  return routineRestsOn({ studyWindows: v.studyWindows, weekWindows: v.weekWindows, skipWeekends: state.config.skipWeekends === true }, day);
+}
+
+const restInputFor = (dateKey: DateKey, day?: number) => ({
+  routineRest: routineRestOn(dateKey, day),
   override: state.windowOverrides[dateKey],
 });
 
-/** Por que o dia está sem blocos — fim de semana pausado ou dia declarado livre — ou null se ele conta. */
+/** Por que o dia está sem blocos — a folga da rotina ou dia declarado livre — ou null se ele conta. */
 export const restKindOf = (dateKey: DateKey): RestKind | null => restDayKind(restInputFor(dateKey));
 
-/** Fim de semana pausado em que o usuário abriu janelas: um dia a mais, nunca uma obrigação. */
+/** Folga da rotina em que o usuário abriu janelas: um dia a mais, nunca uma obrigação. */
 export const isBonusDayKey = (dateKey: DateKey): boolean => isBonusDay(restInputFor(dateKey));
 
 /** Um dia que conta, com a marca de dia bônus (ver `isBonusDay`). */
 export type PlanDay = WeekDay & { bonus: boolean };
 
 /**
- * Todos os dias que contam. Fim de semana com `skipWeekends` e dia declarado
- * livre ficam de fora do mesmo jeito: neutros — não quebram a sequência nem
+ * Todos os dias que contam. A folga da rotina (o fim de semana pausado, ou qualquer dia da
+ * semana sem sessão) e o dia declarado livre ficam de fora do mesmo jeito: neutros — não quebram a sequência nem
  * contam como meta batida, e não têm minuto planejado. Um fim de semana em que
  * o usuário abriu janelas entra, como dia bônus.
  */
 export function allDays(): PlanDay[] {
   const out: PlanDay[] = [];
   for (const d of weekDays(derived.weeks, false)) {
-    const input = restInputFor(d.key, d.dayIdx >= 5);
+    const input = restInputFor(d.key, d.dayIdx);
     if (restDayKind(input) !== null) continue;
     out.push({ ...d, bonus: isBonusDay(input) });
   }
@@ -155,6 +165,21 @@ export const rhythmAtDay = (dateKey: DateKey, minute?: number): LiveRhythm =>
   rhythmInEffect(rhythmOf(routineConfigAt(dateKey)), state.dayRhythms?.[dateKey], minute);
 
 /**
+ * O ritmo de um bloco que começa em `minute`, contando a SESSÃO em que ele cai: uma janela com
+ * ritmo próprio (ou uma corrida, com o dela) manda no dela; fora de qualquer janela, o do dia.
+ * É a pergunta da skill Preguiça ("esta pausa foi a longa?") — num dia com uma sessão de 50 e
+ * outra de 25, a pausa longa da manhã e a da tarde não têm o mesmo tamanho.
+ */
+export function rhythmAtMinute(dateKey: DateKey, minute: number): LiveRhythm {
+  const cfg = configAtDay(dateKey);
+  const janela = windowsForDay(cfg, state.windowOverrides[dateKey], weekdayIndex(dateKey)).find(
+    (w) => timeToMins(w.start) <= minute && minute < timeToMins(w.end),
+  );
+  if (!janela) return rhythmAtDay(dateKey, minute);
+  return windowRhythmAt(janela, rhythmOf(routineConfigAt(dateKey)), state.dayRhythms?.[dateKey], minute);
+}
+
+/**
  * O dia já tem algo que o plano não pode mais mexer: check, encerramento, pausa registrada,
  * desistência, corrida do modo ao vivo, ou o bloco que está no timer. É o que decide se uma
  * mudança de config vale de hoje ou só de amanhã.
@@ -169,7 +194,7 @@ export function dayHasFacts(dateKey: DateKey): boolean {
 }
 
 export function blocksForDay(dateKey: DateKey): StudyBlock[] {
-  if (restKindOf(dateKey) !== null) return []; // fim de semana pausado (sem janelas do dia) ou dia livre
+  if (restKindOf(dateKey) !== null) return []; // folga da rotina (sem janelas do dia) ou dia livre
   const windowOv = state.windowOverrides[dateKey];
   const events = getEventsForDate(dateKey);
   // Dia ao vivo que ainda não começou não tem PLANO nenhum — é o ponto do modo —, mas

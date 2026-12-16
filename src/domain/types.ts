@@ -55,6 +55,20 @@ export interface StudyWindow {
    * rotina sai byte a byte igual — e isso é teste, não promessa.
    */
   live?: RunRhythm;
+  /**
+   * O pomodoro PRÓPRIO desta janela (2026-11-29, pedido do Tomi: "sessões com tipos de
+   * pomodoro diferentes" — manhã de 50, tarde de 25). Ausente = a janela segue o ritmo da
+   * config, como toda janela sempre seguiu.
+   *
+   * Uma janela com ritmo próprio decide o ritmo dela sozinha: nem o ritmo do dia inteiro
+   * (`dayRhythms`) nem uma troca feita ANTES de ela começar (`RhythmChange`) a alcançam — só
+   * uma troca feita dentro dela. Sem isso, "daqui pra frente 50" às 10h na manhã atravessaria
+   * o almoço e passaria por cima da tarde de 25 que a pessoa montou.
+   *
+   * Nenhum dia que já existe tem o campo, então todo plano de antes sai byte a byte igual —
+   * e isso é teste (tests/windowRhythm.test.ts), não promessa.
+   */
+  rhythm?: LiveRhythm;
 }
 
 /** Config do usuário, como salva em `users/{uid}.config`. */
@@ -76,7 +90,19 @@ export interface UserConfig {
   hardcore: HardcoreConfig;
   /** Bloqueio de sites durante o estudo — independente do hardcore (ver domain/siteBlock.ts). */
   siteBlock: SiteBlockConfig;
+  /**
+   * As sessões de cada dia da semana (2026-11-29, a 2A de prototypes/semana-e-ritmos.html).
+   * Dia ausente segue `studyWindows`; lista vazia é folga. Ausente o campo = sete dias iguais,
+   * que é o que todo documento de antes tem. Ver domain/weekRoutine.ts.
+   */
+  weekWindows?: WeekWindows;
 }
+
+/** Os dias da semana como chave do documento, de segunda a domingo (o `dayIdx` do app). */
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/** As sessões de cada dia da semana que difere do padrão. Lista vazia = folga. */
+export type WeekWindows = Partial<Record<WeekdayKey, StudyWindow[]>>;
 
 /**
  * Modo hardcore: só a penalidade. A lista de sites saiu daqui em 2026-09-08 e

@@ -46,6 +46,16 @@ type NotifData = {
 };
 
 export const strings = {
+  // O site de teste: a prévia que a Vercel publica pra cada PR, em modo memória.
+  testSite: {
+    mark: 'site de teste',
+    title: 'Study Pets · teste',
+    menuLabel: 'Trocar a conta do site de teste',
+    ready: 'Personagem pronto',
+    readySub: 'Volta pra conta já montada, com pet e histórico',
+    fresh: 'Conta nova',
+    freshSub: 'Começa do zero: onboarding e tutorial',
+  },
   login: {
     charAlt: 'Personagem',
     headline: ['Estude com', 'seu pet.'],
@@ -159,9 +169,11 @@ export const strings = {
     free: 'livre',
     eventTitle: 'Toque pra editar ou apagar este evento',
     checkLabel: (name: string) => `Marcar ${name} como concluído`,
+    /** No teste do "check só pelo foco" a linha não tem checkbox: o estado entra no rótulo dela. */
+    doneLabel: 'concluído',
     dragTitle: 'Arraste pra mudar o horário',
     dragGhost: (start: string, end: string) => `${start} – ${end}`,
-    freeWeekend: '🌴 Fim de semana livre',
+    freeWeekend: '🌴 Folga',
     freeDayHint: 'Quer estudar mesmo assim? Toque em 🕘 Estrutura do dia e abra uma janela — só pra este dia.',
     notYet: 'Ainda não chegou 🔮',
     dayClosed: 'Dia encerrado 🔒',
@@ -189,7 +201,7 @@ export const strings = {
       count: (done: number, total: number) => `${done}/${total}`,
       open: 'Abrir o dia',
       empty: 'Sem blocos neste dia.',
-      rest: { weekend: '🌴 Fim de semana livre', off: '🌴 Dia livre' },
+      rest: { weekend: '🌴 Folga', off: '🌴 Dia livre' },
       hint: 'Deslize pra ver os outros dias.',
     },
     side: {
@@ -203,7 +215,7 @@ export const strings = {
     },
     week: {
       hour: (h: number) => `${h}h`,
-      rest: { weekend: 'Fim de semana', off: 'Dia livre' },
+      rest: { weekend: 'Folga', off: 'Dia livre' },
       open: (day: string) => `Abrir ${day}`,
       drag: 'Arraste pra mover — pra outro horário ou outro dia',
     },
@@ -346,10 +358,8 @@ export const strings = {
     mode: {
       rotina: '📋 Pela rotina',
       live: '⏱ Ao vivo',
-      /** Uma linha por modo — curtas de propósito. */
-      rotinaSub: 'O dia vem montado pelas suas janelas.',
-      liveSub: 'O dia começa quando você começa.',
-      /** Num dia que já tem corrida, o modal conta desde quando. */
+      /** Num dia que já tem corrida, o modal conta desde quando — a única linha do seletor
+       *  (as duas genéricas, uma por modo, saíram em 2026-11-27: o modal tem que caber na tela). */
       liveSince: (at: string) => `Ao vivo desde as ${at}. Antes disso, pela rotina.`,
       changed: 'Modo do dia trocado',
     },
@@ -369,7 +379,6 @@ export const strings = {
       savedFromNow: 'Ritmo novo a partir do próximo bloco — o que já passou fica como está ✓',
     },
     title: '🕘 Estrutura do dia',
-    intro: 'Só pra este dia. A rotina em Configurações continua igual.',
     /** "Como fica o dia" DESTE dia, dentro do modal: a régua com os eventos de verdade e a frase do fim. */
     preview: {
       label: 'Como fica o dia',
@@ -394,7 +403,7 @@ export const strings = {
     savedBoth: 'Dia ajustado ✓',
     dayOffSet: 'Dia livre 🌴',
     restored: 'Rotina de volta ↺',
-    weekendNote: '🌴 Fim de semana livre. Adicione uma janela pra estudar mesmo assim — só neste dia; os outros continuam de folga.',
+    weekendNote: '🌴 Folga na rotina. Adicione uma janela pra estudar mesmo assim — só neste dia.',
     refusal: {
       closed: 'Dia encerrado 🔒',
       past: 'Esse dia já passou.',
@@ -476,12 +485,12 @@ export const strings = {
       once: 'Seis passos, só desta vez.',
       steps: {
         'set-windows': {
-          title: 'Janelas de estudo',
-          body: 'As faixas do dia em que você estuda — o app só monta pomodoro dentro delas. Duas janelas com um buraco no meio é o jeito de dizer "de manhã e de noite".',
+          title: 'A semana',
+          body: 'Cada dia com as sessões dele — o app só monta pomodoro dentro delas. Toque num dia pra mudar; dia sem sessão é folga.',
         },
         'set-rhythm': {
           title: 'Ritmo do pomodoro',
-          body: 'Quanto dura um estudo, a pausa curta e a longa. É daqui que sai o tamanho de cada bloco do seu dia — e dá pra chegar nesta seção direto pelo "🕘 Estrutura do dia".',
+          body: 'O padrão define a duração do foco e das pausas. Para usar outro ritmo em um horário, toque no Pomodoro daquela sessão.',
         },
         'set-preview': {
           title: 'Como fica o dia',
@@ -649,7 +658,7 @@ export const strings = {
     day: 'dia',
     days: 'dias',
     dotBefore: (d: string) => `${d} — antes de você começar`,
-    dotWeekend: (d: string) => `${d} — fim de semana pausado`,
+    dotWeekend: (d: string) => `${d} — folga`,
     dotOff: (d: string) => `${d} — dia livre`,
     dotFuture: (d: string) => `${d} — futuro`,
     dotMet: (d: string, done: string) => `${d}: ${done} ✓`,
@@ -661,7 +670,7 @@ export const strings = {
     heatmapTitle: 'Plano cumprido — 16 semanas',
     cellFuture: (d: string) => `${d} — futuro`,
     cellBefore: (d: string) => `${d} — antes de você começar`,
-    cellWeekend: (d: string) => `${d} — fim de semana`,
+    cellWeekend: (d: string) => `${d} — folga`,
     cellOff: (d: string) => `${d} — dia livre`,
     cellValue: (d: string, today: boolean, done: string, goal: string, pct: number) =>
       `${d}${today ? ' (hoje)' : ''}: ${done} de ${goal} (${pct}%)`,
@@ -697,7 +706,7 @@ export const strings = {
     fab: 'Configurações',
     back: '← Voltar',
     title: 'Configurações',
-    tabs: { day: 'Estrutura da rotina', general: 'Geral' },
+    tabs: { day: 'Rotina', focus: 'Foco', ambient: 'Ambiente', account: 'Conta e dados' },
     reset: '↺ Padrão',
     save: 'Salvar',
     incomplete: 'Preencha todos os campos antes de salvar.',
@@ -705,7 +714,10 @@ export const strings = {
     savedFromTomorrow: 'Salvo. Vale a partir de amanhã — o dia de hoje já começou e fica como está. Pra mudar o ritmo de hoje: 🕘 Estrutura do dia.',
     summary: {
       title: 'Como fica o dia',
+      /** O dia aberto no editor da semana dá o título: "Como fica a quarta". */
+      titleOn: ['Como fica a segunda', 'Como fica a terça', 'Como fica a quarta', 'Como fica a quinta', 'Como fica a sexta', 'Como fica o sábado', 'Como fica o domingo'],
       desc: 'Um dia com as janelas e o ritmo acima. Refeições e eventos entram pelo Plano.',
+      rest: '🌴 Folga',
       warn: {
         incomplete: 'Preencha todos os campos para ver o resumo.',
         'no-windows': 'Adicione pelo menos uma janela de estudo válida.',
@@ -738,6 +750,21 @@ export const strings = {
       total: (pomos: number, events: string | null, xp: number) =>
         `de estudo · ${pomos} pomos${events ? ` · +${events} em eventos` : ''} · ~${xp} XP`,
       warn: 'Preencha as janelas e o ritmo acima pra ver a semana.',
+      /** O editor da semana (2026-11-29, a 2A): cada dia com as sessões dele. */
+      titleEdit: 'A semana',
+      daysLong: ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'],
+      openDay: (day: string) => `Editar ${day}`,
+      addSession: '+ Sessão',
+      restButton: '🌴 Folga',
+      copyTo: 'Copiar pra',
+      copySame: (day: string) => `${day} já está igual`,
+      copied: (day: string) => `Copiado pra ${day}`,
+      copyAll: 'Todos',
+      copiedAll: 'Copiado pra semana inteira',
+      problem: {
+        'empty-day': (day: string) => `${day}: nenhuma sessão válida.`,
+        'all-rest': 'A semana precisa de pelo menos um dia com sessão.',
+      },
     },
     windows: {
       title: 'Janelas de estudo',
@@ -748,6 +775,16 @@ export const strings = {
       remove: 'Remover janela',
       endBeforeStart: 'fim antes do início',
       atLeastOne: 'Pelo menos uma janela é necessária.',
+      /** Os três números do pomodoro de uma janela, logo embaixo do horário dela. */
+      rhythmField: { pomo: 'estudo', shortBreak: 'pausa', longBreak: 'longa' },
+      rhythmAria: {
+        pomo: (a: string, b: string) => `Minutos de estudo das ${a} às ${b}`,
+        shortBreak: (a: string, b: string) => `Minutos de pausa das ${a} às ${b}`,
+        longBreak: (a: string, b: string) => `Minutos de pausa longa das ${a} às ${b}`,
+      },
+      rhythmReset: 'Voltar pro ritmo padrão',
+      rhythmFit: (a: string, b: string) => `Encaixar o pomodoro das ${a} às ${b}`,
+      rhythmLocked: 'Já aconteceu — fica como foi.',
     },
     timeline: {
       study: 'estudo',
@@ -773,8 +810,6 @@ export const strings = {
       startFixed: 'O início é fixo. Use "Apagar todo o histórico" pra recomeçar.',
       hint: 'O início é fixo — só muda apagando todo o histórico.',
       clearEnd: 'Usar sem data de fim',
-      skipWeekends: 'Pular finais de semana',
-      skipWeekendsSub: 'Sábado e domingo ficam livres, sem blocos e sem cobrança de meta. Num fim de semana específico dá pra abrir uma janela em 🕘 Estrutura do dia.',
     },
     goal: {
       title: 'Meta diária',
@@ -825,6 +860,12 @@ export const strings = {
       hint: 'Vale só neste dispositivo. Pra comparar rápido, dá pra abrir o app com ?tema=cafe no fim do endereço.',
     },
     /** Configurações → Geral → "Sons e notificações" (features/settings/SoundSection.tsx). */
+    /** O teste do "check só pelo foco" (ver application/checkMode.ts). Uma linha, sem explicação em volta. */
+    focusCheck: {
+      title: 'Em teste',
+      toggle: 'Check só pelo foco',
+      toggleSub: 'Estudo e pausa se marcam sozinhos, pelo relógio. Sem o botão de check.',
+    },
     sound: {
       title: 'Sons e notificações',
       desc: 'O que o app faz quando um bloco termina — no dia de rotina e no modo ao vivo, do mesmo jeito.',
@@ -877,6 +918,7 @@ export const strings = {
     },
     fit: {
       title: '🎯 Encaixar estudo',
+      titleSession: (a: string, b: string) => `🎯 Encaixar estudo · ${a}–${b}`,
       intro: '💡 Diz como você gosta de estudar e eu sugiro 3 combinações que melhor encaixam nas janelas livres do dia visível (respeita as janelas e os eventos do dia, refeições incluídas).',
       pomo: 'Pomodoro ideal (min)',
       short: 'Pausa curta ideal (min)',
@@ -1004,6 +1046,8 @@ export const strings = {
       mins > 0
         ? `O bloco terminou durante a pausa — ${block} ficou com ${mins} min; marque à mão se quiser ✓`
         : `A pausa cobriu ${block} inteiro: ele saiu do plano`,
+    /** O mesmo fim, no teste do "check só pelo foco": não há check à mão, então os minutos vividos já entram marcados. */
+    pauseEndedChecked: (block: string, mins: number) => `O bloco terminou durante a pausa — ${block} entrou com ${mins} min ✓`,
     /** Na barra, pausado contra uma parede: curto, porque é a linha mais apertada do app. */
     pauseWallShort: (block: string, mins: number, w: PauseWallText) =>
       `⏳ ${w.kind === 'event' ? `${w.name} às ${w.at}` : `janela até ${w.at}`} · ${block} vale ${mins} min`,
@@ -1012,6 +1056,8 @@ export const strings = {
     pauseMidnight: 'A pausa atravessou a meia-noite: o timer foi encerrado 🌙',
     /** O timer ficou rodando sozinho por muito tempo: encerra sem marcar nada. */
     staleStop: 'O timer ficou rodando sozinho — encerrei sem marcar. Marque à mão o que você fez ✓',
+    /** No teste do "check só pelo foco" não há o que marcar à mão. */
+    staleStopFocusOnly: 'O timer ficou rodando sozinho — encerrei sem marcar.',
     pauseRefusal: (r: { reason: 'no-timer' } | { reason: 'hardcore' } | { reason: 'not-running' } | { reason: 'day-closed' }) =>
       r.reason === 'hardcore' ? 'No modo hardcore não tem pausa 🔥'
       : r.reason === 'not-running' ? 'O bloco ainda não começou ⏳'
@@ -1162,6 +1208,36 @@ export const strings = {
       abandonedIdle: (name: string, cost: { userXp: number; petXp: number }, pet: string | null) =>
         `🔥 O timer ficou rodando sozinho no meio de ${name.replace(/📖|🧘|☕/g, '').trim()} · −${cost.userXp} XP` + (pet && cost.petXp > 0 ? ` · ${pet} −${cost.petXp} XP` : ''),
     },
+  },
+  /**
+   * O pop-up de parabéns pela sequência (features/streak/StreakPop.tsx). Tom: comemora o
+   * que acabou de acontecer e para aí — nenhuma frase daqui fala de amanhã, de "não perca"
+   * ou do que acontece se a pessoa faltar.
+   */
+  streak: {
+    kicker: 'Parabéns!',
+    /** O número vai separado porque é ele que "vira" na animação: `antes` + n + `depois`. */
+    title: (n: number) => (n === 1 ? { antes: 'Dia ', depois: '' } : { antes: '', depois: ' dias seguidos' }),
+    /** A frase inteira, pra quem ouve em vez de ver. */
+    spoken: (n: number) =>
+      n === 1 ? 'Parabéns! Sua sequência começou: dia 1.' : `Parabéns! Sua sequência chegou a ${n} dias seguidos.`,
+    /**
+     * A frase fala da SEQUÊNCIA, nunca da meta do dia: o cartão é um parabéns por ela ter crescido
+     * (correção do Tomi em 2026-11-27 — "Meta de hoje batida" lia como aviso de meta, não como parabéns).
+     */
+    sub: (c: { n: number; record: boolean; milestone: boolean }, pet: string | null) => {
+      if (c.n === 1) return pet ? `Sua sequência começou hoje. ${pet} comemora com você.` : 'Sua sequência começou hoje.';
+      if (c.record) return 'É a sua maior sequência até aqui.';
+      if (c.n === 7) return 'Uma semana inteira de sequência.';
+      if (c.n === 14) return 'Duas semanas de sequência.';
+      if (c.n === 30) return 'Um mês de sequência. Isso já é hábito.';
+      if (c.milestone && c.n > 30) return `${c.n} dias de sequência. Isso já é rotina.`;
+      return pet ? `Sua sequência cresceu mais um dia. ${pet} comemora com você.` : 'Sua sequência cresceu mais um dia.';
+    },
+    /** O bônus de moedas do dia — entra quando o dia fecha, como o resto. */
+    bonus: (coins: number) => `+${coins} 🪙 no fim do dia`,
+    more: 'A sequência vem de antes desta semana',
+    close: 'Fechar',
   },
   notifications: {
     open: 'Notificações',

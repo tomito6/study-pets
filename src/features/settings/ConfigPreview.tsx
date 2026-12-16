@@ -9,7 +9,15 @@ import { DayTimeline } from './DayTimeline';
 
 const t = strings.settings.summary;
 
-export function ConfigPreview({ cfg }: { cfg: PlannerConfig }) {
+/** `rest`: o dia é folga na rotina (o editor da semana abre qualquer dia, inclusive esse). */
+export function ConfigPreview({ cfg, rest = false }: { cfg: PlannerConfig; rest?: boolean }) {
+  if (rest) {
+    return (
+      <div className="st-card" id="config-preview">
+        <div className="sts-note ok">{t.rest}</div>
+      </div>
+    );
+  }
   const s = summarizeConfig(cfg);
   if (s.kind === 'warn') {
     return (

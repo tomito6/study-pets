@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CFG } from '../src/domain/config';
+import { generateBlocks } from '../src/domain/planner';
+import { blockMins, timeToMins } from '../src/domain/time';
 import type { PlannerConfig } from '../src/domain/types';
 import {
   defaultDraft,
@@ -19,8 +21,9 @@ describe('rascunho ↔ config', () => {
     const d = draftFromConfig({ ...DEFAULT_CFG, pomo: 50, periodEnd: '2026-12-31' });
     expect(d.pomo).toBe('50');
     expect(d.periodEnd).toBe('2026-12-31');
-    expect(d.studyWindows).toEqual([{ start: '09:00', end: '18:00' }]);
-    expect(d.studyWindows).not.toBe(DEFAULT_CFG.studyWindows);
+    expect(d.week).toEqual(Array.from({ length: 7 }, () => [{ start: '09:00', end: '18:00' }]));
+    expect(d.week[0]).not.toBe(DEFAULT_CFG.studyWindows);
+    expect(d.week[0]![0]).not.toBe(DEFAULT_CFG.studyWindows[0]);
   });
 
   it('o bloqueio de sites vai e volta: a lista vira texto no rascunho e domínios na config', () => {
@@ -43,12 +46,12 @@ describe('rascunho ↔ config', () => {
 
   it('config antiga sem studyWindows vira uma janela start→end', () => {
     const d = draftFromConfig({ ...DEFAULT_CFG, studyWindows: [], start: '08:00', end: '12:00' });
-    expect(d.studyWindows).toEqual([{ start: '08:00', end: '12:00' }]);
+    expect(d.week[3]).toEqual([{ start: '08:00', end: '12:00' }]);
   });
 
   it('normalizar preserva o periodStart passado e deriva start/end das janelas válidas', () => {
     const cfg = normalizeConfig(
-      { ...defaultDraft(), studyWindows: [{ start: '15:00', end: '18:00' }, { start: '09:00', end: '12:00' }, { start: '20:00', end: '19:00' }] },
+      { ...defaultDraft(), week: Array.from({ length: 7 }, () => [{ start: '15:00', end: '18:00' }, { start: '09:00', end: '12:00' }, { start: '20:00', end: '19:00' }]) },
       '2026-09-01',
     );
     expect(cfg.periodStart).toBe('2026-09-01');
@@ -56,6 +59,7 @@ describe('rascunho ↔ config', () => {
     expect(cfg.start).toBe('09:00');
     expect(cfg.end).toBe('18:00');
     expect(cfg.periodEnd).toBeNull();
+    expect('weekWindows' in cfg).toBe(false); // sete dias iguais: o documento de antes da semana
   });
 
   it('campo numérico vazio vira NaN (quem salva decide)', () => {
@@ -73,7 +77,7 @@ describe('rascunho ↔ config', () => {
     const d = defaultDraft();
     expect(d.pomo).toBe('25');
     expect(d.periodEnd).toBe('');
-    expect(d.studyWindows).toEqual([{ start: '09:00', end: '18:00' }]);
+    expect(d.week).toEqual(Array.from({ length: 7 }, () => [{ start: '09:00', end: '18:00' }]));
   });
 });
 
@@ -88,6 +92,40 @@ describe('janelas', () => {
     expect(nextWindowAfter([{ start: '09:00', end: '12:00' }])).toEqual({ start: '12:00', end: '15:00' });
     expect(nextWindowAfter([{ start: '09:00', end: '22:00' }])).toEqual({ start: '22:00', end: '23:59' });
     expect(nextWindowAfter([])).toEqual({ start: '09:00', end: '12:00' });
+  });
+
+  describe('em hoje, a janela nova começa agora (2026-12-15)', () => {
+    const rotina = [{ start: '09:00', end: '18:00' }];
+
+    it('depois do plano: no minuto exato de agora, com 3h', () => {
+      expect(nextWindowAfter(rotina, '19:07')).toEqual({ start: '19:07', end: '22:07' });
+      expect(nextWindowAfter([], '14:32')).toEqual({ start: '14:32', end: '17:32' }); // a folga de hoje
+    });
+
+    it('agora dentro de uma janela: começa onde ela acaba, que é o livre mais perto', () => {
+      expect(nextWindowAfter(rotina, '10:10')).toEqual({ start: '18:00', end: '21:00' });
+      // Duas janelas coladas: o começo é empurrado pelas duas.
+      expect(nextWindowAfter([{ start: '09:00', end: '12:00' }, { start: '12:00', end: '15:00' }], '10:00')).toEqual({ start: '15:00', end: '18:00' });
+    });
+
+    it('agora num buraco entre duas janelas: preenche o buraco, sem passar da seguinte', () => {
+      const duas = [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '18:00' }];
+      expect(nextWindowAfter(duas, '12:20')).toEqual({ start: '12:20', end: '14:00' });
+      expect(nextWindowAfter(duas, '10:00')).toEqual({ start: '12:00', end: '14:00' });
+    });
+
+    it('antes da primeira janela: termina onde ela começa — o Salvar aceita, nada sobrepõe', () => {
+      expect(nextWindowAfter(rotina, '08:00')).toEqual({ start: '08:00', end: '09:00' });
+    });
+
+    it('perto da meia-noite: vai até 23:59; sem minuto livre, a regra de sempre', () => {
+      expect(nextWindowAfter(rotina, '22:30')).toEqual({ start: '22:30', end: '23:59' });
+      expect(nextWindowAfter([{ start: '09:00', end: '23:59' }], '23:00')).toEqual(nextWindowAfter([{ start: '09:00', end: '23:59' }]));
+    });
+
+    it('janela inválida no meio da edição não segura o começo', () => {
+      expect(nextWindowAfter([{ start: '20:00', end: '19:00' }], '19:30')).toEqual({ start: '19:30', end: '22:30' });
+    });
   });
 
   it('deriva start/end com defaults quando não há janela válida', () => {
@@ -186,5 +224,43 @@ describe('encaixar estudo', () => {
     const semEvento = fitStudySuggestions(base, [], { pomo: 25, short: 5, long: 20, flex: 5 })[0]!;
     const comEvento = fitStudySuggestions(base, [{ name: 'Aula', start: '10:00', end: '11:00', countsAsStudy: false }], { pomo: 25, short: 5, long: 20, flex: 5 })[0]!;
     expect(comEvento.studyTotal).toBeLessThan(semEvento.studyTotal);
+  });
+
+  describe('o pomodoro de uma sessão (o 🎯 da linha dela)', () => {
+    const manha = { start: '09:00', end: '12:00', rhythm: { pomo: 50, shortBreak: 10, longBreak: 30 } };
+    const tarde = { start: '14:00', end: '17:50' };
+    const duas = { ...DEFAULT_CFG, studyWindows: [manha, tarde], start: '09:00', end: '17:50' };
+    const ideal = { pomo: 25, short: 5, long: 20, flex: 10 };
+
+    it('mede só o horário da sessão, e a manhã não se mexe', () => {
+      const top = fitStudySuggestions(duas, [], ideal, 1);
+      expect(top.length).toBeGreaterThan(0);
+      const manhaAntes = generateBlocks(duas, []).filter((b) => b.time < '12:00');
+      for (const s of top) {
+        // Nada passa do fim da tarde, e o estudo contado cabe nela (3h50).
+        expect(s.lastEnd).toBeLessThanOrEqual(timeToMins('17:50'));
+        expect(s.lastEnd).toBeGreaterThan(timeToMins('14:00'));
+        expect(s.studyTotal).toBeLessThanOrEqual(230);
+        const aplicada = { ...duas, studyWindows: [manha, { ...tarde, rhythm: { pomo: s.pomo, shortBreak: s.short, longBreak: s.long } }] };
+        expect(generateBlocks(aplicada, []).filter((b) => b.time < '12:00')).toEqual(manhaAntes);
+      }
+    });
+
+    it('com todas as sessões no ritmo delas o card não encaixa nada — o 🎯 de cada uma, sim', () => {
+      const proprias = { ...duas, studyWindows: [manha, { ...tarde, rhythm: { pomo: 25, shortBreak: 5, longBreak: 20 } }] };
+      // O card varia e o plano não: todas as sugestões dele dão o mesmo estudo.
+      const peloCard = fitStudySuggestions(proprias, [], ideal);
+      expect(new Set(peloCard.map((s) => s.studyTotal)).size).toBe(1);
+      // A manhã encaixada pelo 🎯 dela: o estudo muda com o ritmo, e tudo fica antes do meio-dia.
+      const pelaManha = fitStudySuggestions(proprias, [], { pomo: 50, short: 10, long: 30, flex: 10 }, 0);
+      expect(pelaManha.length).toBeGreaterThan(0);
+      for (const s of pelaManha) expect(s.lastEnd).toBeLessThanOrEqual(timeToMins('12:00'));
+      expect(pelaManha[0]!.studyTotal).toBeGreaterThanOrEqual(generateBlocks(proprias, []).filter((b) => b.type === 'estudo' && b.time < '12:00').reduce((t, b) => t + blockMins(b), 0));
+    });
+
+    it('sem a sessão, é o encaixe de sempre; sessão que não existe não sugere nada', () => {
+      expect(fitStudySuggestions(base, [], ideal, undefined)).toEqual(fitStudySuggestions(base, [], ideal));
+      expect(fitStudySuggestions(duas, [], ideal, 5)).toEqual([]);
+    });
   });
 });
