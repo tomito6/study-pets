@@ -223,6 +223,39 @@ acompanha o bloco que deslizou, `remapChecksForPause`) e a troca pro ao vivo (a 
 
 Medir primeiro: reproduzir as três portas em `dev:teste` e escrever o teste que falha.
 
+## 8. O foco em espera sai sozinho quando o estudo começa
+
+O Tomi, em 2026-12-15: "quando eu tenho 3 minutos até o estudo começar, mas já entro no modo foco, por
+alguma razão quando esses 3 minutos passam o site tá saindo do modo foco. Faça com que continue
+automaticamente pro modo foco de estudos."
+
+**O que deveria acontecer** (CLAUDE.md, "Modo foco"): o foco aberto antes da hora fica **em espera**
+(contagem até o início) e vira o pomodoro normal sozinho quando o relógio chega lá, sem clique nenhum. O
+caso simples tem teste — o e2e **19** abre o Estudo 4 às 10:10 e confere que às 10:30 ele está rodando com o
+foco aberto. Lido o código (`reconcileTimer`, `runBlock` e `closeFocus` em `application/timer.ts`), nada
+fecha o foco na virada de espera pra rodando; o `closeFocus` até recusa em espera. Então o caso do Tomi passa
+por um caminho que o teste não pega. **Não reproduzido ainda.**
+
+**Tentado em 2026-12-15, sem reproduzir** (o Tomi pediu pra implementar; no app limpo o foco atravessa a
+hora em todos): o primeiro estudo do dia às 08:57; o estudo depois da pausa às 10:27; o estudo depois da
+refeição às 13:57; tocando no celular com o relógio andando em tempo real; pelo cartão Agora do laptop (às
+08:57, e às 10:27, quando ele oferece a pausa e o foco emenda no estudo); com hardcore; com o bloqueio de
+sites; com o check só pelo foco; na conta pronta do site de teste (celular e laptop); e saindo do foco de
+uma pausa pra tocar no estudo seguinte. Nada fecha o foco. Falta a resposta da pergunta 1 abaixo.
+
+**Perguntar antes de caçar**, porque a resposta separa as causas:
+
+1. Quando "sai do foco", o relógio continua na barra ("Em andamento"), ou o timer some inteiro? Barra
+   rodando = alguém fechou só o overlay. Some tudo = o timer foi parado, ou a página recarregou (reload perde
+   o timer: F5, aba descartada pelo navegador, celular que fecha a página com a tela travada).
+2. Onde: celular ou laptop, site, PWA instalado ou o app de computador.
+3. O que estava ligado: hardcore, bloqueio de sites (a extensão), check só pelo foco, modo ao vivo.
+4. Como entrou e o que vinha antes: tocou na linha, no "▶ Iniciar" ou no cartão Agora do laptop; a espera
+   era o fim de uma pausa, um evento/refeição antes, ou o começo do dia?
+
+Depois: reproduzir em `dev:teste`, escrever o e2e que falha (do lado do 19) e corrigir. O comportamento
+certo é o que já está escrito: o foco fica aberto e emenda no estudo na hora.
+
 ---
 
 ## Como esse arquivo deve crescer

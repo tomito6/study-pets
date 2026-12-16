@@ -94,6 +94,40 @@ describe('janelas', () => {
     expect(nextWindowAfter([])).toEqual({ start: '09:00', end: '12:00' });
   });
 
+  describe('em hoje, a janela nova começa agora (2026-12-15)', () => {
+    const rotina = [{ start: '09:00', end: '18:00' }];
+
+    it('depois do plano: no minuto exato de agora, com 3h', () => {
+      expect(nextWindowAfter(rotina, '19:07')).toEqual({ start: '19:07', end: '22:07' });
+      expect(nextWindowAfter([], '14:32')).toEqual({ start: '14:32', end: '17:32' }); // a folga de hoje
+    });
+
+    it('agora dentro de uma janela: começa onde ela acaba, que é o livre mais perto', () => {
+      expect(nextWindowAfter(rotina, '10:10')).toEqual({ start: '18:00', end: '21:00' });
+      // Duas janelas coladas: o começo é empurrado pelas duas.
+      expect(nextWindowAfter([{ start: '09:00', end: '12:00' }, { start: '12:00', end: '15:00' }], '10:00')).toEqual({ start: '15:00', end: '18:00' });
+    });
+
+    it('agora num buraco entre duas janelas: preenche o buraco, sem passar da seguinte', () => {
+      const duas = [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '18:00' }];
+      expect(nextWindowAfter(duas, '12:20')).toEqual({ start: '12:20', end: '14:00' });
+      expect(nextWindowAfter(duas, '10:00')).toEqual({ start: '12:00', end: '14:00' });
+    });
+
+    it('antes da primeira janela: termina onde ela começa — o Salvar aceita, nada sobrepõe', () => {
+      expect(nextWindowAfter(rotina, '08:00')).toEqual({ start: '08:00', end: '09:00' });
+    });
+
+    it('perto da meia-noite: vai até 23:59; sem minuto livre, a regra de sempre', () => {
+      expect(nextWindowAfter(rotina, '22:30')).toEqual({ start: '22:30', end: '23:59' });
+      expect(nextWindowAfter([{ start: '09:00', end: '23:59' }], '23:00')).toEqual(nextWindowAfter([{ start: '09:00', end: '23:59' }]));
+    });
+
+    it('janela inválida no meio da edição não segura o começo', () => {
+      expect(nextWindowAfter([{ start: '20:00', end: '19:00' }], '19:30')).toEqual({ start: '19:30', end: '22:30' });
+    });
+  });
+
   it('deriva start/end com defaults quando não há janela válida', () => {
     expect(deriveStartEnd([])).toEqual({ start: '09:00', end: '18:00' });
   });

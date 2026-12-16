@@ -483,6 +483,31 @@ test.describe('Study Pets — smoke', () => {
     await expect(page.locator('.block-row.cycle-block').last()).toContainText('15:30–16:00');
   });
 
+  test('91. a sessão nova de hoje começa agora; a de outro dia, onde a última acaba', async ({ page }) => {
+    const erros = vigiarErros(page);
+    // 19:07, o plano de 09:00–18:00 já passou: quem abre uma sessão agora quer estudar já.
+    await abrirApp(page, '19:07');
+    await page.locator('#tour-skip').click();
+    await page.locator('#day-windows-btn').click();
+    await page.locator('#day-windows-add').click();
+    const nova = page.locator('#day-windows-panel .sw-row').nth(1);
+    await expect(nova.locator('.swc-start')).toHaveValue('19:07'); // o minuto exato, sem arredondar
+    await expect(nova.locator('.swc-end')).toHaveValue('22:07');
+    await page.locator('#day-windows-save').click();
+    await expect(page.locator('#day-windows-panel')).toBeHidden();
+    // O primeiro estudo da sessão nova é o bloco de agora: a linha oferece o "▶ Iniciar".
+    const primeiro = page.locator('.block-row', { hasText: '19:07–19:32' });
+    await expect(primeiro).toContainText('Estudo');
+    await expect(primeiro.locator('.block-action[data-action="iniciar"]')).toBeVisible();
+
+    // Amanhã não tem "agora": a sessão nova começa onde a última acaba, como sempre.
+    await page.locator('.day-tab', { hasText: 'Qui' }).click();
+    await page.locator('#day-windows-btn').click();
+    await page.locator('#day-windows-add').click();
+    await expect(page.locator('#day-windows-panel .sw-row').nth(1).locator('.swc-start')).toHaveValue('18:00');
+    expect(erros).toEqual([]);
+  });
+
   // Arranjo 1 + Direção A dos esboços de 2026-09-16 (prototypes/estrutura-da-rotina.html):
   // o modal do dia ("🕘 Estrutura do dia", era "Janelas do dia") mostra COMO FICA o dia
   // visível, com os eventos de verdade e reagindo ao editor antes de salvar; e a aba das
