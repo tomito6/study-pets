@@ -1,9 +1,9 @@
 // O que muda quando o app roda dentro do app nativo de iPhone. A UI pergunta aqui —
 // componente não importa `infrastructure` (ver "Camadas em uma direção" no CLAUDE.md).
 
-import { isNativeApp, isTestSite } from '../infrastructure/platform';
+import { googleSignInAvailable, isNativeApp, isTestSite } from '../infrastructure/platform';
 
-export { isNativeApp, isTestSite };
+export { googleSignInAvailable, isNativeApp, isTestSite };
 export { restartTestSite } from '../infrastructure/memory/testSite';
 export type { TestAccountKind } from '../infrastructure/memory/testSite';
 

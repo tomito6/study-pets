@@ -7,6 +7,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "predist": "node google-signin.cjs --check",
     "dist": "electron-builder --win nsis",
     "dist:dir": "electron-builder --win dir"
   },
@@ -23,7 +24,9 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "app-paths.cjs"
+      "app-paths.cjs",
+      "google-signin.cjs",
+      "google-oauth.json"
     ],
     "extraResources": [
       {

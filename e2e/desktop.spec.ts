@@ -15,6 +15,8 @@
 //   abrir navegador nenhum nesta máquina.
 
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,8 +36,17 @@ let app: ElectronApplication;
 let page: Page;
 let dados: string;
 
-test.beforeEach(async () => {
-  dados = mkdtempSync(join(tmpdir(), 'sp-desktop-'));
+/**
+ * Abre o app. Sem `google` ele nasce sem o login com Google (`SP_GOOGLE=off`), mesmo numa
+ * máquina que tem o `desktop/google-oauth.json` de verdade; o teste 6 passa um cliente de
+ * mentira e o endereço de troca dele.
+ */
+async function abrir(google?: Record<string, string>): Promise<void> {
+  const env: Record<string, string> = {
+    ...(process.env as Record<string, string>),
+    SP_DESKTOP_WEB_DIR: WEB_TESTE,
+    ...(google ?? { SP_GOOGLE: 'off' }),
+  };
   app = await electron.launch({
     executablePath: ELECTRON_EXE,
     args: [
@@ -44,10 +55,15 @@ test.beforeEach(async () => {
       `--user-data-dir=${dados}`,
       DESKTOP_DIR,
     ],
-    env: { ...process.env, SP_DESKTOP_WEB_DIR: WEB_TESTE },
+    env,
   });
   page = await app.firstWindow();
   await page.waitForLoadState('load');
+}
+
+test.beforeEach(async () => {
+  dados = mkdtempSync(join(tmpdir(), 'sp-desktop-'));
+  await abrir();
 });
 
 test.afterEach(async () => {
@@ -155,7 +171,9 @@ test('3. link pra fora abre no navegador do sistema, e a janela continua no app'
   expect(onde).toBe('app://study-pets/');
 });
 
-test('4. na tela de login o botão do Google dá lugar ao aviso, como no iPhone', async () => {
+test('4. sem o cliente do Google, na tela de login o botão dá lugar ao aviso, como no iPhone', async () => {
+  const casca = await page.evaluate(() => (window as unknown as { studyPetsDesktop: { google?: boolean } }).studyPetsDesktop.google);
+  expect(casca).toBe(false);
   await passarOnboarding();
   await page.locator('#avatar-btn').click();
   await page.locator('#avatar-sair').click();
@@ -206,4 +224,74 @@ test('5. fechar com um estudo hardcore armado pergunta antes — e respeita a re
   });
   await fechar().catch(() => {}); // o app pode sair antes de responder
   await fechou;
+});
+
+test('6. com o cliente do Google, o login abre no navegador do sistema e volta com o token', async () => {
+  // O "Google" que troca o código pelo token, de mentira e nesta máquina. A tela de login
+  // do Google de verdade não é aberta: quem a abriria é o navegador do sistema, que aqui é
+  // um espião.
+  const trocas: URLSearchParams[] = [];
+  const google = createServer((req, res) => {
+    let corpo = '';
+    req.on('data', (c: Buffer) => (corpo += c.toString()));
+    req.on('end', () => {
+      trocas.push(new URLSearchParams(corpo));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id_token: 'id-tok', access_token: 'acc-tok' }));
+    });
+  });
+  await new Promise<void>((pronto) => google.listen(0, '127.0.0.1', pronto));
+  const porta = (google.address() as AddressInfo).port;
+
+  try {
+    await app.close();
+    await abrir({
+      SP_GOOGLE_CLIENT_ID: 'cliente-teste.apps.googleusercontent.com',
+      SP_GOOGLE_CLIENT_SECRET: 'segredo-de-teste',
+      SP_GOOGLE_TOKEN_ENDPOINT: `http://127.0.0.1:${porta}/token`,
+    });
+    await app.evaluate(({ shell }) => {
+      globalThis.__abertos = [];
+      shell.openExternal = async (url: string) => {
+        globalThis.__abertos!.push(url);
+      };
+    });
+
+    // A tela de login é a do site: os dois botões, sem o aviso.
+    await passarOnboarding();
+    await page.locator('#avatar-btn').click();
+    await page.locator('#avatar-sair').click();
+    await expect(page.locator('#login-screen')).toBeVisible();
+    await expect(page.locator('.ls-google-btn')).toBeVisible();
+    await expect(page.locator('#login-email-option')).toBeVisible();
+    await expect(page.locator('#login-google-soon')).toHaveCount(0);
+
+    // A porta da página: a casca abre o navegador do sistema na tela do Google…
+    type Porta = { googleSignIn(hint?: string): Promise<unknown> };
+    const resposta = page.evaluate(() =>
+      (window as unknown as { studyPetsDesktop: Porta }).studyPetsDesktop.googleSignIn('eu@x.com'),
+    );
+    await expect.poll(() => app.evaluate(() => globalThis.__abertos!.length)).toBe(1);
+    const aberto = new URL((await app.evaluate(() => globalThis.__abertos![0]))!);
+    expect(aberto.origin + aberto.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(aberto.searchParams.get('client_id')).toBe('cliente-teste.apps.googleusercontent.com');
+    expect(aberto.searchParams.get('login_hint')).toBe('eu@x.com');
+    expect(aberto.searchParams.get('code_challenge_method')).toBe('S256');
+
+    // …e o navegador volta pro app com o código, como o Google faria.
+    const volta = new URL(aberto.searchParams.get('redirect_uri')!);
+    expect(volta.hostname).toBe('127.0.0.1');
+    volta.searchParams.set('code', 'codigo-1');
+    volta.searchParams.set('state', aberto.searchParams.get('state')!);
+    const fim = await fetch(volta);
+    expect(await fim.text()).toContain('Pronto.');
+
+    expect(await resposta).toEqual({ ok: true, idToken: 'id-tok', accessToken: 'acc-tok' });
+    expect(trocas).toHaveLength(1);
+    expect(trocas[0]!.get('code')).toBe('codigo-1');
+    expect(trocas[0]!.get('client_secret')).toBe('segredo-de-teste');
+    expect(trocas[0]!.get('redirect_uri')).toBe(volta.origin);
+  } finally {
+    google.close();
+  }
 });

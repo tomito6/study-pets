@@ -49,3 +49,5 @@ dist-native/
 # App de computador (Electron) — ver desktop/ e "App de computador (Windows)" no CLAUDE.md
 desktop/release/
 desktop/.web-teste/
+# O cliente OAuth do login com Google do app de computador (ver desktop/google-signin.cjs)
+desktop/google-oauth.json

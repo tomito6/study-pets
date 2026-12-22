@@ -3,7 +3,7 @@
 // O visual Caderno mora nesta tela. As ações continuam em application/session.
 
 import { useEffect, useState } from 'react';
-import { isNativeApp, legalUrl } from '../../application/platform';
+import { googleSignInAvailable, legalUrl } from '../../application/platform';
 import { resetPassword, signIn, signInWithEmail, signUpWithEmail } from '../../application/session';
 import type { AuthErrorReason } from '../../domain/auth';
 import { FORMS } from '../../domain/pets';
@@ -167,15 +167,17 @@ function EmailForm({ autoFocus }: { autoFocus: boolean }) {
 function LoginCard() {
   const t = strings.login;
   const [emailOpen, setEmailOpen] = useState(false);
-  // No app (iPhone, computador) o login com Google ainda não existe: popup não funciona dentro
-  // de app, vem por plugin nativo. Sem o Google, um botão só pra abrir o e-mail seria um clique
-  // à toa — então o formulário já nasce aberto, e uma frase diz por que o Google não está ali.
-  const native = isNativeApp();
+  // No site o Google entra por popup, e no app de computador pelo navegador do sistema — os
+  // dois mostram a mesma tela. No iPhone (e num app de computador montado sem o cliente do
+  // Google) ele ainda não existe: sem o Google, um botão só pra abrir o e-mail seria um
+  // clique à toa — então o formulário já nasce aberto, e uma frase diz por que o Google
+  // não está ali.
+  const google = googleSignInAvailable();
 
   return (
     <section className="ls-card" aria-labelledby="login-title">
       <h2 id="login-title">{t.signIn}</h2>
-      {native ? (
+      {!google ? (
         <>
           <div id="login-email-panel" className="ls-panel-open">
             <EmailForm autoFocus={false} />

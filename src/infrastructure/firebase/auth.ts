@@ -14,13 +14,14 @@ import {
   reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
 import { AuthError, authErrorReasonFromCode } from '../../domain/auth';
-import { isNativeApp } from '../platform';
+import { desktopGoogleSignIn, isNativeApp } from '../platform';
 import { DeleteAccountError, type AuthPort, type AuthUser } from '../ports';
 
 const providerOf = (u: User): NonNullable<AuthUser['provider']> =>
@@ -45,6 +46,16 @@ export function createFirebaseAuth(app: FirebaseApp): AuthPort {
   const native = isNativeApp();
   const auth = native ? initializeAuth(app, { persistence: indexedDBLocalPersistence }) : getAuth(app);
   const provider = new GoogleAuthProvider();
+  // No app de computador o Google entra pelo navegador do sistema: a casca devolve o token
+  // e o Firebase recebe por `signInWithCredential` — sem popup, sem iframe. No iPhone ainda
+  // não existe (`null`).
+  const desktopGoogle = desktopGoogleSignIn();
+  const googleFromDesktop = async (loginHint?: string) => {
+    if (!desktopGoogle) throw new Error('Login com Google ainda não existe neste app');
+    const r = await desktopGoogle(loginHint);
+    if (!r.ok) throw new Error(`Login com Google no app: ${r.reason}`);
+    return GoogleAuthProvider.credential(r.idToken, r.accessToken);
+  };
 
   return {
     onAuthStateChanged(cb) {
@@ -56,10 +67,13 @@ export function createFirebaseAuth(app: FirebaseApp): AuthPort {
     },
 
     async signIn() {
-      // Popup não existe dentro do app nativo. O login com Google ali é por plugin nativo
-      // (a tela do próprio iOS) — o passo seguinte do plano; até lá a tela de login nem
-      // mostra o botão, e isto é só o cinto.
-      if (native) throw new Error('Login com Google ainda não existe no app nativo');
+      // Popup não existe dentro do app. No computador o Google vem pela casca; no iPhone
+      // ainda não (vai ser plugin nativo) — lá a tela de login nem mostra o botão, e a
+      // recusa de `googleFromDesktop` é só o cinto.
+      if (native) {
+        await signInWithCredential(auth, await googleFromDesktop());
+        return;
+      }
       await signInWithPopup(auth, provider);
     },
 
@@ -112,8 +126,8 @@ export function createFirebaseAuth(app: FirebaseApp): AuthPort {
               const credential = EmailAuthProvider.credential(user.email, opts.password);
               await reauthenticateWithCredential(user, credential);
             } else if (native) {
-              // Mesmo motivo do `signIn`: sem popup no app nativo.
-              throw new Error('Reautenticação com Google ainda não existe no app nativo');
+              // Mesmo caminho do `signIn`, já com a conta certa sugerida no navegador.
+              await reauthenticateWithCredential(user, await googleFromDesktop(user.email ?? undefined));
             } else {
               await reauthenticateWithPopup(user, provider);
             }
