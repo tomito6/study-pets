@@ -82,7 +82,7 @@ describe('os documentos legais nas duas cascas', () => {
 
 describe('o login dentro do app nativo', () => {
   /** Um `firebase/auth` de mentira que só anota quem foi chamado. */
-  function firebaseAuthFalso() {
+  function firebaseAuthFalso(trocas: Record<string, unknown> = {}) {
     const chamadas: string[] = [];
     const anota = (nome: string) => (..._args: unknown[]) => {
       chamadas.push(nome);
@@ -90,7 +90,12 @@ describe('o login dentro do app nativo', () => {
     };
     vi.doMock('firebase/auth', () => ({
       EmailAuthProvider: { credential: anota('credential') },
-      GoogleAuthProvider: class {},
+      GoogleAuthProvider: class {
+        static credential(idToken: string, accessToken: string | null) {
+          chamadas.push(`googleCredential:${idToken}:${accessToken}`);
+          return { idToken };
+        }
+      },
       createUserWithEmailAndPassword: anota('createUserWithEmailAndPassword'),
       deleteUser: anota('deleteUser'),
       getAuth: anota('getAuth'),
@@ -101,9 +106,11 @@ describe('o login dentro do app nativo', () => {
       reauthenticateWithPopup: anota('reauthenticateWithPopup'),
       sendEmailVerification: anota('sendEmailVerification'),
       sendPasswordResetEmail: anota('sendPasswordResetEmail'),
+      signInWithCredential: anota('signInWithCredential'),
       signInWithEmailAndPassword: anota('signInWithEmailAndPassword'),
       signInWithPopup: anota('signInWithPopup'),
       signOut: anota('signOut'),
+      ...trocas,
     }));
     return chamadas;
   }
@@ -136,9 +143,85 @@ describe('o login dentro do app nativo', () => {
     expect(chamadas).toContain('signInWithEmailAndPassword');
   });
 
-  it('a tela de login troca o botão do Google por uma frase, só no app', () => {
+  it('no app de computador com o cliente do Google, o token vem da casca e entra por credencial', async () => {
+    const pedidos: (string | undefined)[] = [];
+    vi.stubGlobal('studyPetsDesktop', {
+      shell: 'desktop',
+      google: true,
+      googleSignIn: async (hint?: string) => {
+        pedidos.push(hint);
+        return { ok: true, idToken: 'id-tok', accessToken: 'acc-tok' };
+      },
+    });
+    const chamadas = firebaseAuthFalso();
+    const { createFirebaseAuth } = await import('../src/infrastructure/firebase/auth');
+    const auth = createFirebaseAuth({} as never);
+    expect(chamadas).toEqual(['initializeAuth']); // sem a maquinaria de popup, como no iPhone
+    await auth.signIn();
+    expect(pedidos).toEqual([undefined]);
+    expect(chamadas).toContain('googleCredential:id-tok:acc-tok');
+    expect(chamadas).toContain('signInWithCredential');
+    expect(chamadas).not.toContain('signInWithPopup');
+  });
+
+  it('no app de computador, desistir no navegador não vira login nenhum', async () => {
+    vi.stubGlobal('studyPetsDesktop', {
+      shell: 'desktop',
+      google: true,
+      googleSignIn: async () => ({ ok: false, reason: 'cancelled' }),
+    });
+    const chamadas = firebaseAuthFalso();
+    const { createFirebaseAuth } = await import('../src/infrastructure/firebase/auth');
+    await expect(createFirebaseAuth({} as never).signIn()).rejects.toThrow(/cancelled/);
+    expect(chamadas).not.toContain('signInWithCredential');
+  });
+
+  it('no app de computador, apagar uma conta Google reautentica pelo navegador, com a conta sugerida', async () => {
+    const pedidos: (string | undefined)[] = [];
+    vi.stubGlobal('studyPetsDesktop', {
+      shell: 'desktop',
+      google: true,
+      googleSignIn: async (hint?: string) => {
+        pedidos.push(hint);
+        return { ok: true, idToken: 'id-novo', accessToken: null };
+      },
+    });
+    const usuario = { uid: 'u1', email: 'eu@x.com', providerData: [{ providerId: 'google.com' }] };
+    let tentativas = 0;
+    const chamadas = firebaseAuthFalso({
+      initializeAuth: () => ({ currentUser: usuario }),
+      deleteUser: async () => {
+        chamadas.push('deleteUser');
+        if (tentativas++ === 0) throw Object.assign(new Error('velho'), { code: 'auth/requires-recent-login' });
+      },
+      reauthenticateWithCredential: async (u: unknown) => {
+        expect(u).toBe(usuario);
+        chamadas.push('reauthenticateWithCredential');
+      },
+    });
+    const { createFirebaseAuth } = await import('../src/infrastructure/firebase/auth');
+    await createFirebaseAuth({} as never).deleteCurrentUser();
+    expect(pedidos).toEqual(['eu@x.com']);
+    expect(chamadas.filter((c) => c !== 'initializeAuth')).toEqual([
+      'deleteUser',
+      'googleCredential:id-novo:null',
+      'reauthenticateWithCredential',
+      'deleteUser',
+    ]);
+  });
+
+  it('um app de computador montado sem o cliente do Google recusa, como o iPhone', async () => {
+    vi.stubGlobal('studyPetsDesktop', { shell: 'desktop', google: false, googleSignIn: async () => ({ ok: true }) });
+    const chamadas = firebaseAuthFalso();
+    const { createFirebaseAuth } = await import('../src/infrastructure/firebase/auth');
+    await expect(createFirebaseAuth({} as never).signIn()).rejects.toThrow();
+    expect(chamadas).not.toContain('signInWithCredential');
+    expect(chamadas).not.toContain('signInWithPopup');
+  });
+
+  it('a tela de login troca o botão do Google por uma frase onde ele não existe', () => {
     const login = ler('src/features/auth/LoginScreen.tsx');
-    expect(login).toContain('isNativeApp()');
+    expect(login).toContain('googleSignInAvailable()');
     expect(login).toContain('login-google-soon');
   });
 });

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import capacitorConfig from '../capacitor.config';
 import { PUBLIC_APP_URL, legalUrl } from '../src/application/platform';
-import { isDesktopApp, isNativeApp } from '../src/infrastructure/platform';
+import { googleSignInAvailable, isDesktopApp, isNativeApp } from '../src/infrastructure/platform';
 
 interface AppPaths {
   APP_ORIGIN: string;
@@ -137,7 +137,27 @@ describe('a costura com o app', () => {
     const preload = ler('desktop/preload.cjs');
     expect(preload).toContain("exposeInMainWorld('studyPetsDesktop'");
     expect(preload).toContain("shell: 'desktop'");
-    expect(preload).not.toMatch(/ipcRenderer|require\('node:|require\('fs'\)/);
+    expect(preload).not.toMatch(/require\('node:|require\('fs'\)/);
+    // O único canal com o processo principal é o do login com Google, por nome — nunca o
+    // ipcRenderer inteiro exposto pra página.
+    const canais = [...preload.matchAll(/ipcRenderer\.(\w+)\('([^']+)'/g)].map((m) => `${m[1]} ${m[2]}`);
+    expect(canais).toEqual(['invoke study-pets:google-sign-in']);
+    expect(preload).not.toMatch(/ipcRenderer[,\s]*\}?\s*\)?;?\s*$/m);
+    expect(preload).not.toMatch(/:\s*ipcRenderer\b/);
+    expect(ler('desktop/main.cjs')).toContain("ipcMain.handle('study-pets:google-sign-in'");
+  });
+
+  it('o botão do Google aparece no site e no computador com o cliente — nunca no iPhone', () => {
+    expect(googleSignInAvailable()).toBe(true); // site
+    dentroDoDesktop();
+    expect(googleSignInAvailable()).toBe(false); // casca montada sem google-oauth.json
+    vi.stubGlobal('studyPetsDesktop', { shell: 'desktop', google: true, googleSignIn: async () => ({ ok: false }) });
+    expect(googleSignInAvailable()).toBe(true);
+    vi.stubGlobal('studyPetsDesktop', { shell: 'desktop', google: true });
+    expect(googleSignInAvailable()).toBe(false); // a bandeira sem a porta não engana
+    vi.unstubAllGlobals();
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    expect(googleSignInAvailable()).toBe(false);
   });
 });
 
@@ -219,6 +239,13 @@ describe('a casca e o instalador', () => {
     const ignore = ler('.gitignore');
     expect(ignore).toContain('desktop/release/');
     expect(ignore).toContain('desktop/.web-teste/');
+    // O cliente do Google fica fora do git, mas entra no instalador quando existe — e o
+    // build avisa quando não existe (ele sairia sem o botão, calado).
+    expect(ignore).toContain('desktop/google-oauth.json');
+    expect(desktop.build.files).toContain('google-oauth.json');
+    expect(json<{ scripts: Record<string, string> }>('desktop/package.json').scripts.predist).toBe(
+      'node google-signin.cjs --check',
+    );
     expect(ler('playwright.config.ts')).toContain('testIgnore: /(extension|desktop)\\.spec\\.ts/');
     expect(root.scripts['test:desktop']).toBe('playwright test -c playwright.desktop.config.ts');
   });

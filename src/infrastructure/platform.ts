@@ -12,14 +12,41 @@ interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
 }
 
+/** O que a casca de computador devolve do login com Google (ver desktop/google-signin.cjs). */
+export type DesktopGoogleResult =
+  | { ok: true; idToken: string; accessToken: string | null }
+  | { ok: false; reason: string };
+
 interface DesktopGlobal {
   shell?: string;
+  google?: boolean;
+  googleSignIn?: (loginHint?: string) => Promise<DesktopGoogleResult>;
 }
 
 /** O app está rodando dentro do app de computador (a janela do Electron)? */
 export function isDesktopApp(): boolean {
   const desk = (globalThis as { studyPetsDesktop?: DesktopGlobal }).studyPetsDesktop;
   return desk?.shell === 'desktop';
+}
+
+/**
+ * A porta do login com Google do app de computador, ou `null`. Ela só existe quando a
+ * casca achou o cliente OAuth dela (`desktop/google-oauth.json`): o login abre no
+ * navegador do sistema e o token volta pela casca.
+ */
+export function desktopGoogleSignIn(): ((loginHint?: string) => Promise<DesktopGoogleResult>) | null {
+  if (!isDesktopApp()) return null;
+  const desk = (globalThis as { studyPetsDesktop?: DesktopGlobal }).studyPetsDesktop;
+  return desk?.google === true && typeof desk.googleSignIn === 'function' ? desk.googleSignIn : null;
+}
+
+/**
+ * Dá pra entrar com Google aqui? No site, sempre (popup). No app de computador, quando a
+ * casca trouxe o cliente do Google. No iPhone, ainda não — lá é plugin nativo, e a App
+ * Store pede "Entrar com a Apple" junto.
+ */
+export function googleSignInAvailable(): boolean {
+  return !isNativeApp() || desktopGoogleSignIn() !== null;
 }
 
 /**

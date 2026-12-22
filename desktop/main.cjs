@@ -6,11 +6,12 @@
 // janela minimizada (`backgroundThrottling: false`), então o som e a notificação do fim
 // do bloco saem na hora — sem depender da extensão do navegador.
 
-const { app, BrowserWindow, Menu, dialog, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { APP_SCHEME, APP_HOST, APP_ORIGIN, resolveAppPath, isAppUrl, isExternalUrl } = require('./app-paths.cjs');
+const { GOOGLE_FLAG, createGoogleSignIn, readGoogleClient } = require('./google-signin.cjs');
 
 const APP_ID = 'app.studypets';
 const BG = '#f6efe3'; // o creme do Café de casa — o mesmo do capacitor.config.ts
@@ -24,6 +25,15 @@ function webRoot() {
   if (app.isPackaged) return path.join(process.resourcesPath, 'web');
   return process.env.SP_DESKTOP_WEB_DIR || path.join(__dirname, '..', 'dist-native');
 }
+
+/**
+ * O cliente OAuth do login com Google (`desktop/google-oauth.json`), ou `null` — e aí o
+ * app oferece só e-mail e senha, como antes. Ver google-signin.cjs. As variáveis
+ * `SP_GOOGLE_*` (o cliente e, pro teste, os dois endereços do Google) só valem fora do
+ * app instalado, como `SP_DESKTOP_WEB_DIR`.
+ */
+const devEnv = app.isPackaged ? {} : process.env;
+const googleClient = readGoogleClient(__dirname, devEnv);
 
 // Esquema padrão e seguro: sem isso a página não tem IndexedDB (o login do Firebase e o
 // cache offline do Firestore moram lá), nem fetch, nem Web Audio liberado. Tem que ser
@@ -73,6 +83,33 @@ function start() {
     return net.fetch(pathToFileURL(file).toString());
   });
 
+  if (googleClient) {
+    const googleSignIn = createGoogleSignIn({
+      client: googleClient,
+      openExternal: (url) => shell.openExternal(url),
+      // A rede do Chromium (proxy e certificados do sistema), não a do Node.
+      fetchImpl: (url, init) => net.fetch(url, init),
+      ...(devEnv.SP_GOOGLE_AUTH_ENDPOINT ? { authEndpoint: devEnv.SP_GOOGLE_AUTH_ENDPOINT } : {}),
+      ...(devEnv.SP_GOOGLE_TOKEN_ENDPOINT ? { tokenEndpoint: devEnv.SP_GOOGLE_TOKEN_ENDPOINT } : {}),
+    });
+    // O login abre no navegador do sistema; o token volta por aqui pra página, que entra no
+    // Firebase com ele. Só a página do próprio app pede.
+    ipcMain.handle('study-pets:google-sign-in', async (event, loginHint) => {
+      if (!isAppUrl(event.senderFrame?.url ?? '')) return { ok: false, reason: 'failed' };
+      const result = await googleSignIn({ loginHint });
+      // Quem estava no navegador volta pro app sem procurar a janela.
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win && result.ok) {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+      }
+      return result;
+    });
+  } else if (!app.isPackaged) {
+    console.warn('[study-pets] sem desktop/google-oauth.json: o login com Google fica de fora.');
+  }
+
   // Permissões (notificação, tela ligada no foco) só pra página do próprio app.
   const fromApp = (wc) => !!wc && isAppUrl(wc.getURL());
   session.defaultSession.setPermissionRequestHandler((wc, _permission, callback) => callback(fromApp(wc)));
@@ -106,6 +143,8 @@ function createWindow() {
       // O motivo de existir: com a janela minimizada ou atrás de outra, o setInterval do
       // timer continua de segundo em segundo, e o fim do bloco toca e notifica na hora.
       backgroundThrottling: false,
+      // "Aqui tem login com Google" — o preload lê e conta pra página (ver preload.cjs).
+      additionalArguments: googleClient ? [GOOGLE_FLAG] : [],
     },
   });
 
